@@ -93,6 +93,28 @@ for scale in "${SCALE_VALUES[@]}"; do
   printf 'NATIVE_DISPLAY_RESULT scale=%s: %s\n' "$scale" "$result_json"
 done
 
+# Real QML admission/layout with inert per-image request counters and controlled
+# loading/error states; the fixture does not start any network connection.
+cp -- "$ROOT_DIR/tests/isolated/native_markdown_remote_images.qml" \
+  "$CONFIG_DIR/remote-images.qml"
+readonly REMOTE_RUNTIME_DIR="$TEST_TMP_DIR/runtime-remote-images"
+mkdir -m 700 -p -- "$REMOTE_RUNTIME_DIR"
+CURRENT_OUTPUT_PATH="$TEST_TMP_DIR/remote-images.log"
+if ! env -u QT_QPA_PLATFORMTHEME -u WAYLAND_DISPLAY -u DISPLAY \
+    XDG_CONFIG_HOME="$CONFIG_DIR" XDG_STATE_HOME="$TEST_TMP_DIR/state" \
+    XDG_CACHE_HOME="$TEST_TMP_DIR/cache" XDG_DATA_HOME="$TEST_TMP_DIR/data" \
+    XDG_RUNTIME_DIR="$REMOTE_RUNTIME_DIR" QT_QPA_PLATFORM=offscreen \
+    timeout --kill-after=1s 10s \
+    quickshell --no-duplicate --path "$CONFIG_DIR/remote-images.qml" \
+    >"$CURRENT_OUTPUT_PATH" 2>&1; then
+  fail "native remote image regression failed"
+fi
+if rg -q 'NATIVE_REMOTE_FAIL:|ERROR qml:|ReferenceError:|TypeError:|SyntaxError:|Binding loop detected|Failed to load|libpng error' "$CURRENT_OUTPUT_PATH"; then
+  fail "native remote image regression emitted a QML/runtime error"
+fi
+rg 'NATIVE_REMOTE_PASS:' "$CURRENT_OUTPUT_PATH" || \
+  fail "native remote image regression did not report success"
+
 CURRENT_OUTPUT_PATH=""
 printf 'PASS: native Markdown display passed at Omarchy scales %s (%s)\n' \
   "${SCALE_VALUES[*]}" "${SCALE_RESULTS[*]}"

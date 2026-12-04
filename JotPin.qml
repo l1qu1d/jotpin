@@ -8115,6 +8115,10 @@ Item {
                 width: editorViewport.width
                 height: Math.max(editorViewport.height, implicitHeight)
                 viewportRenderingEnabled: true
+                remoteImageLoadingEnabled: root.startupContentRevealed &&
+                  !root.rawMode && !root.loadingFromFile &&
+                  root.pendingEditorStateRestorePath === "" &&
+                  root.visibleNativeWindow !== ""
                 viewportY: editorViewport.contentY
                 viewportHeight: editorViewport.height
                 viewportOverscan: Math.max(

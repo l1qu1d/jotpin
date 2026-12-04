@@ -1,4 +1,6 @@
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Window
 import "SyntaxHighlight.js" as SyntaxHighlight
 import "EditorModel.js" as EditorModel
 
@@ -44,6 +46,13 @@ Item {
   property real viewportY: 0
   property real viewportHeight: height
   property real viewportOverscan: Math.max(256, viewportHeight)
+  // The editor sets this only once the preview is actually revealed.
+  property bool remoteImageLoadingEnabled: false
+  // Narrow image backend interface (source, status, sourceSize), also used by
+  // the offscreen regression without opening any network connection.
+  property Component imageRequestComponent: nativeImageRequest
+  readonly property string transparentImageSlot:
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII="
   property int tableToolbarSourceStart: -1
   property real tableToolbarGap: 0
   readonly property string tableToolbarSlotMarker: "\u2063"
@@ -97,7 +106,10 @@ Item {
     layoutSourceText === sourceText
   readonly property bool imagesReady: {
     for (var index = 0; index < images.length; index++) {
-      if (imageLoadStateAt(index) === "loading") return false
+      // A remote image must not delay initial reveal: the user has to be able
+      // to see the preview before it can start loading.
+      if (images[index].kind === "local" &&
+          imageLoadStateAt(index) === "loading") return false
     }
     return true
   }
@@ -931,24 +943,56 @@ Item {
       : {label: "Language", placeholder: true}
   }
 
-  function imageTagWithWidth(tagValue, widthValue) {
-    var tag = String(tagValue || "")
-    var width = Math.max(1, Math.round(Number(widthValue) || 0))
-    if (!tag || width <= 0) return tag
-    tag = tag.replace(/[ \t]+width=(?:"[^"]*"|'[^']*'|[^ \t>]+)/i, "")
-    return tag.replace(/^<img\b/i, '<img width="' + width + '"')
-  }
 
   function imageLoadStateAt(indexValue) {
     var index = Math.max(0, Number(indexValue) || 0)
     var state = index < imageLoadStates.length
       ? String(imageLoadStates[index] || "") : ""
-    return state === "ready" || state === "error" ? state : "loading"
+    return state === "ready" || state === "error" || state === "deferred"
+      ? state : "loading"
+  }
+
+  function imageSourceUrl(model) {
+    var raw = String(model && model.url || "")
+    if (!raw) return ""
+    var encoded = ""
+    try {
+      encoded = encodeURI(raw).replace(/%25([a-f0-9]{2})/ig, "%$1")
+    } catch (error) {
+      return ""
+    }
+    if (model.kind === "remote") return encoded
+    if (model.kind !== "local") return ""
+    if (raw.indexOf("~/") === 0 && String(homePath || ""))
+      return "file://" + encodeURI(String(homePath).replace(/\/+$/, "")) +
+        encoded.slice(1)
+    if (raw.charAt(0) === "/") return "file://" + encoded
+    var localBase = String(baseUrl || "")
+    if (localBase && localBase.toLowerCase().indexOf("file://") !== 0) return ""
+    return localBase ? localBase.replace(/\/+$/, "") + "/" + encoded
+      : String(Qt.resolvedUrl(encoded))
+  }
+
+  function imageHasDocumentObject(index) {
+    var model = images[index]
+    var state = imageLoadStateAt(index)
+    return Boolean(model) && (state === "ready" ||
+      model.kind === "remote" && state !== "error")
+  }
+
+  function imageInViewport(geometry) {
+    if (!geometry || geometry.requestId !== parseRequestId ||
+        !layoutMatchesCurrentInput() || !visible ||
+        !viewportRenderingEnabled || viewportHeight <= 0 ||
+        (root.Window.window &&
+          root.Window.window.visibility === Window.Minimized)) return false
+    return geometry.y < viewportY + viewportHeight &&
+      geometry.y + geometry.height > viewportY &&
+      geometry.x < width && geometry.x + geometry.width > 0
   }
 
   function cachedImageLoadState(urlValue) {
-    var resolved = linkSourceUrl(urlValue)
-    var state = String(imageLoadCache[resolved] || "")
+    var state = String(imageLoadCache[String(urlValue || "")] || "")
     return state === "ready" || state === "error" ? state : ""
   }
 
@@ -977,8 +1021,8 @@ Item {
     while (nextStates.length < images.length) nextStates.push("loading")
     nextStates[index] = state
     imageLoadStates = nextStates
-    var resolved = linkSourceUrl(model.url)
-    if (resolved) {
+    var resolved = imageSourceUrl(model)
+    if (model.kind === "local" && resolved) {
       var nextCache = Object.assign({}, imageLoadCache)
       nextCache[resolved] = state
       imageLoadCache = nextCache
@@ -994,55 +1038,42 @@ Item {
 
   function effectiveImageSize(index) {
     var model = images[index] || {}
-    var natural = imageSizeCache[linkSourceUrl(model.url)]
-    if (!natural || natural.width <= 0 || natural.height <= 0) return null
+    var natural = imageSizeCache[imageSourceUrl(model)]
+    if (!natural || natural.width <= 0 || natural.height <= 0) {
+      if (model.kind !== "remote") return null
+      // Before the real image loads, reserve a compact slot in the document.
+      var slotWidth = Math.min(Math.max(48, width - horizontalPadding * 2),
+        Number(model.width) || 144)
+      return {width: slotWidth, height: Math.max(34, bodyPixelSize * 2.5)}
+    }
     var requested = index === previewImageIndex && previewImageWidth > 0
       ? previewImageWidth : Number(model.width) || natural.width
     var imageWidth = Math.min(Math.max(48, width - horizontalPadding * 2), requested)
     return {width: imageWidth, height: imageWidth * natural.height / natural.width}
   }
 
-  function htmlWithEffectiveImageWidths(value) {
-    var html = String(value || "")
-    var models = Array.isArray(images) ? images : []
-    if (models.length === 0) return html
-    var maximumWidth = Math.max(48, Number(width) - horizontalPadding * 2)
-    var expression = /<img\b[^>]*>/ig
-    var result = ""
-    var cursor = 0
-    var index = 0
-    var match
-    while ((match = expression.exec(html)) !== null) {
-      result += html.slice(cursor, Number(match.index))
-      var model = index < models.length ? models[index] : null
-      var requested = index === previewImageIndex && previewImageWidth > 0
-        ? previewImageWidth : Number(model && model.width) || 0
-      var effective = effectiveImageSize(index)
-      result += effective || requested > 0
-        ? imageTagWithWidth(match[0], effective ? effective.width : Math.min(maximumWidth, requested))
-        : match[0]
-      cursor = Number(match.index) + String(match[0]).length
-      index++
-    }
-    return result + html.slice(cursor)
-  }
-
   function htmlWithImageLoadStates(value) {
-    var html = String(value || "")
-    var models = Array.isArray(images) ? images : []
-    if (models.length === 0) return html
-    var expression = /<img\b[^>]*>/ig
     var index = 0
-    return html.replace(expression, function(match) {
-      var state = imageLoadStateAt(index)
-      var replacement = match
-      if (state !== "ready") {
-        replacement = '<span class="jotpin-image-status">' +
-          escapeHtml(imageFallbackText(index, state)) + '</span>'
+    return String(value || "").replace(/<img\b(?:[^>"']|"[^"]*"|'[^']*')*>/ig,
+      function() {
+        var current = index++
+        var model = images[current] || {}
+        if (!imageHasDocumentObject(current))
+          return '<span class="jotpin-image-status">' +
+            escapeHtml(imageFallbackText(current)) + '</span>'
+        var size = effectiveImageSize(current)
+        var source = model.kind === "remote" ? transparentImageSlot : imageSourceUrl(model)
+        // Both local paths share this exact approved URL. Remote documents
+        // get only the built-in, transparent layout slot.
+        var tag = '<img src="' + escapeHtml(source) +
+          '" alt="' + escapeHtml(model.alt || "") + '"'
+        if (model.title) tag += ' title="' + escapeHtml(model.title) + '"'
+        if (size) tag += ' width="' + Math.max(1, Math.round(size.width)) + '"'
+        if (size && model.kind === "remote")
+          tag += ' height="' + Math.max(1, Math.round(size.height)) + '"'
+        return tag + ">"
       }
-      index++
-      return replacement
-    })
+    )
   }
 
   function tableOrdinalForSourceStart(sourceStartValue) {
@@ -1133,9 +1164,9 @@ Item {
       imageGeometryTimer.restart()
       return true
     }
-    var body = htmlWithImageLoadStates(htmlWithEffectiveImageWidths(
+    var body = htmlWithImageLoadStates(
       htmlWithListHangingIndents(htmlWithEmptyListItemSlots(
-        htmlWithActiveTableGap(renderedHtml)))))
+        htmlWithActiveTableGap(renderedHtml))))
     var blocks = Array.isArray(codeBlocks) ? codeBlocks : []
     var results = Array.isArray(codeHighlightResults)
       ? codeHighlightResults : []
@@ -1255,7 +1286,7 @@ Item {
 
   function collectLeafSegments(node, result, insideTable, imageState) {
     if (!node) return
-    var currentImageState = imageState || {index: 0}
+    var currentImageState = imageState || {}
     var type = String(node.type || "")
     var leafInsideTable = Boolean(insideTable) || type === "table"
     var children = Array.isArray(node.children) ? node.children : []
@@ -1283,10 +1314,12 @@ Item {
         end: Number(node.position.end.offset),
         insideTable: leafInsideTable
       })
-    } else if (type === "image") {
+    } else if (type === "image" || type === "imageReference") {
+      var imageIndex = currentImageState[Number(node.position.start.offset)]
+      if (imageIndex === undefined) return
       result.push({
-        type: type,
-        imageIndex: currentImageState.index++,
+        type: "image",
+        imageIndex: imageIndex,
         value: String(node.alt || ""),
         start: Number(node.position.start.offset),
         end: Number(node.position.end.offset),
@@ -1485,7 +1518,7 @@ Item {
       var imageIndex = Math.max(0, Number(segment.imageIndex) || 0)
       var imageState = imageLoadStateAt(imageIndex)
       var caption = String(segment.value || "")
-      if (imageState === "ready") {
+      if (imageHasDocumentObject(imageIndex)) {
         var imageDocumentPosition = layoutText.indexOf(
           "\ufffc", searchState.document)
         if (imageDocumentPosition >= 0) {
@@ -1510,7 +1543,7 @@ Item {
         var captionSourceStart = captionSourceOffset >= 0
           ? sourceStart + captionSourceOffset : sourceStart
         mapRun(captionPosition, captionSourceStart, caption.length)
-        if (imageState === "ready") {
+        if (imageHasDocumentObject(imageIndex)) {
           sourceToDocument[sourceStart] = captionPosition
           sourceToDocument[sourceEnd] = captionPosition + caption.length
         }
@@ -1604,7 +1637,10 @@ Item {
     sourceToDocument = new Array(layoutSource.length + 1)
     documentToSource = new Array(documentLength + 1)
     var segments = []
-    collectLeafSegments(syntaxTree, segments, false, {index: 0})
+    var imagesBySource = {}
+    for (var imageIndex = 0; imageIndex < images.length; imageIndex++)
+      imagesBySource[Number(images[imageIndex].sourceStart)] = imageIndex
+    collectLeafSegments(syntaxTree, segments, false, imagesBySource)
     inlineCodeSourceRanges = segments.filter(function(segment) {
       return segment.type === "inlineCode"
     }).map(function(segment) { return {start: segment.start, end: segment.end} })
@@ -1687,7 +1723,7 @@ Item {
     var documentSearch = 0
     for (var index = 0; index < models.length; index++) {
       var model = models[index] || {}
-      if (imageLoadStateAt(index) !== "ready") continue
+      if (!imageHasDocumentObject(index)) continue
       var documentPosition = documentPlainText.indexOf(
         "\ufffc", documentSearch)
       if (documentPosition < 0) break
@@ -1705,6 +1741,7 @@ Item {
           imageWidth < 2 || imageHeight < 2) continue
       nextRects[index] = {
         index: index,
+        requestId: settledRequestId,
         x: Number(start.x),
         y: Number(start.y),
         width: imageWidth,
@@ -2743,40 +2780,101 @@ Item {
     }
   }
 
-  // QTextDocument exposes no per-image failure status to QML and otherwise
-  // paints its generic broken-file icon. Probe the same resolved URLs with
-  // QQuickImage, then render either the native image or a textual fallback.
+  Component {
+    id: nativeImageRequest
+    Image {
+      asynchronous: true
+      cache: true
+      fillMode: Image.PreserveAspectFit
+    }
+  }
+
   Repeater {
     model: root.images
-    delegate: Image {
+    delegate: Item {
+      id: renderedImage
       required property int index
       required property var modelData
       readonly property int ownerRequestId: root.parseRequestId
-      readonly property string ownerUrl: String(modelData &&
-        modelData.url || "")
-      readonly property string cachedState:
-        root.cachedImageLoadState(ownerUrl)
-      visible: false
-      asynchronous: true
-      cache: true
-      source: cachedState ? "" : root.linkSourceUrl(ownerUrl)
-
-      function reportStatus() {
-        if (status === Image.Ready && sourceSize.width > 0 && sourceSize.height > 0) {
-          var sizes = Object.assign({}, root.imageSizeCache)
-          sizes[root.linkSourceUrl(ownerUrl)] = {width: sourceSize.width, height: sourceSize.height}
-          root.imageSizeCache = sizes
-        }
-        var state = cachedState || (status === Image.Ready ? "ready"
-          : status === Image.Error ? "error" : "loading")
-        root.setImageLoadState(index, ownerRequestId, ownerUrl, state)
+      readonly property string ownerUrl: String(modelData.url || "")
+      objectName: "nativeImage_" + index
+      readonly property bool remote: modelData.kind === "remote"
+      readonly property string resolvedSource: root.imageSourceUrl(modelData)
+      readonly property string cachedState: !remote
+        ? root.cachedImageLoadState(resolvedSource) : ""
+      readonly property var geometry: root.imageRectangleAt(index)
+      readonly property bool intersectsViewport: root.imageInViewport(geometry)
+      readonly property bool remoteMayStart: remote && root.remoteImageLoadingEnabled &&
+        root.initialLayoutReady && intersectsViewport && resolvedSource !== ""
+      property string admittedRemoteUrl: ""
+      z: 1
+      // For a remote source, this very Image paints the pixels and supplies
+      // natural dimensions; it cannot cause an extra sizing request.
+      readonly property string requestSource: remote
+        ? (admittedRemoteUrl === resolvedSource ? resolvedSource : "")
+        : (cachedState ? "" : resolvedSource)
+      readonly property int status: imageRequest.item
+        ? imageRequest.item.status : Image.Null
+      readonly property size sourceSize: imageRequest.item
+        ? imageRequest.item.sourceSize : Qt.size(0, 0)
+      visible: remote && intersectsViewport &&
+        (status === Image.Ready || status === Image.Loading)
+      x: geometry ? Number(geometry.x) : 0
+      y: geometry ? Number(geometry.y) : 0
+      width: geometry ? Number(geometry.width) : 0
+      height: geometry ? Number(geometry.height) : 0
+      function admitRemote() {
+        if (remoteMayStart) admittedRemoteUrl = resolvedSource
       }
 
-      onStatusChanged: reportStatus()
-      onOwnerRequestIdChanged: reportStatus()
-      onOwnerUrlChanged: reportStatus()
-      onCachedStateChanged: reportStatus()
-      Component.onCompleted: reportStatus()
+      function reportStatus() {
+        if (remote && !requestSource) return
+        if (status === Image.Ready) {
+          if (sourceSize.width <= 0 || sourceSize.height <= 0) return
+          var sizes = Object.assign({}, root.imageSizeCache)
+          sizes[resolvedSource] = {width: sourceSize.width, height: sourceSize.height}
+          root.imageSizeCache = sizes
+        }
+        if (cachedState || status === Image.Ready || status === Image.Error)
+          root.setImageLoadState(index, ownerRequestId, ownerUrl,
+            cachedState || (status === Image.Ready ? "ready" : "error"))
+      }
+
+      Loader {
+        id: imageRequest
+        anchors.fill: parent
+        active: renderedImage.requestSource !== ""
+        sourceComponent: root.imageRequestComponent
+      }
+
+      Binding {
+        target: imageRequest.item
+        property: "source"
+        value: renderedImage.requestSource
+        when: imageRequest.item !== null
+      }
+
+      BusyIndicator {
+        objectName: "nativeImageSpinner"
+        anchors.centerIn: parent
+        width: Math.min(parent.width, 28)
+        height: Math.min(parent.height, 28)
+        running: renderedImage.visible && renderedImage.status === Image.Loading
+        visible: running
+      }
+
+      onRemoteMayStartChanged: admitRemote()
+      onResolvedSourceChanged: admitRemote()
+      // Qt can update Loader/item bindings as the image status changes.
+      // Report only after that chain settles, outside the status binding.
+      onStatusChanged: Qt.callLater(renderedImage.reportStatus)
+      onSourceSizeChanged: Qt.callLater(renderedImage.reportStatus)
+      onOwnerRequestIdChanged: if (!remote) Qt.callLater(renderedImage.reportStatus)
+      onCachedStateChanged: Qt.callLater(renderedImage.reportStatus)
+      Component.onCompleted: {
+        admitRemote()
+        Qt.callLater(renderedImage.reportStatus)
+      }
     }
   }
 
@@ -2873,7 +2971,7 @@ Item {
         }
       }
       var imageIndex = root.imageIndexAtPoint(mouse.x, mouse.y)
-      if (imageIndex >= 0) {
+      if (imageIndex >= 0 && root.imageLoadStateAt(imageIndex) === "ready") {
         root.selectedImageIndex = imageIndex
         var image = imageIndex < root.images.length
           ? root.images[imageIndex] : null
@@ -3032,8 +3130,10 @@ Item {
       root.imageLoadStates = new Array(parsedImages.length)
       for (var imageIndex = 0; imageIndex < parsedImages.length; imageIndex++) {
         var parsedImage = parsedImages[imageIndex] || {}
-        root.imageLoadStates[imageIndex] =
-          root.cachedImageLoadState(parsedImage.url) || "loading"
+        var approvedImageSource = root.imageSourceUrl(parsedImage)
+        root.imageLoadStates[imageIndex] = !approvedImageSource ? "error"
+          : parsedImage.kind === "remote" ? "deferred"
+          : root.cachedImageLoadState(approvedImageSource) || "loading"
       }
       root.images = parsedImages
       if (!root.imageResizeActive && root.previewImageIndex >= 0) {
