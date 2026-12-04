@@ -1043,8 +1043,8 @@ Item {
       if (model.kind !== "remote") return null
       // Before the real image loads, reserve a compact slot in the document.
       var slotWidth = Math.min(Math.max(48, width - horizontalPadding * 2),
-        Number(model.width) || 144)
-      return {width: slotWidth, height: Math.max(34, bodyPixelSize * 2.5)}
+        Number(model.width) || 168)
+      return {width: slotWidth, height: Math.max(32, Math.round(slotWidth * 9 / 16))}
     }
     var requested = index === previewImageIndex && previewImageWidth > 0
       ? previewImageWidth : Number(model.width) || natural.width
@@ -2840,6 +2840,16 @@ Item {
             cachedState || (status === Image.Ready ? "ready" : "error"))
       }
 
+      Rectangle {
+        id: imageLoadingWidget
+        objectName: "nativeImageLoadingWidget"
+        anchors.fill: parent
+        visible: renderedImage.visible && renderedImage.status === Image.Loading
+        radius: Math.min(8, width / 4, height / 4)
+        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.07)
+        border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
+      }
+
       Loader {
         id: imageRequest
         anchors.fill: parent
@@ -2855,12 +2865,43 @@ Item {
       }
 
       BusyIndicator {
+        id: imageSpinner
         objectName: "nativeImageSpinner"
-        anchors.centerIn: parent
-        width: Math.min(parent.width, 28)
-        height: Math.min(parent.height, 28)
-        running: renderedImage.visible && renderedImage.status === Image.Loading
+        anchors.centerIn: imageLoadingWidget
+        width: Math.min(imageLoadingWidget.width, 28)
+        height: Math.min(imageLoadingWidget.height, 28)
+        padding: 2
+        running: imageLoadingWidget.visible
         visible: running
+        Accessible.name: "Loading image"
+
+        // Keep the ring legible on either editor theme instead of inheriting
+        // the platform control palette, which is independent of JotPin.
+        contentItem: Canvas {
+          property color strokeColor: root.foreground
+          onStrokeColorChanged: requestPaint()
+          onWidthChanged: requestPaint()
+          onHeightChanged: requestPaint()
+          onPaint: {
+            var context = getContext("2d")
+            context.clearRect(0, 0, width, height)
+            context.beginPath()
+            context.lineWidth = 2.5
+            context.lineCap = "round"
+            context.strokeStyle = strokeColor
+            context.arc(width / 2, height / 2,
+              Math.max(1, Math.min(width, height) / 2 - 2),
+              -Math.PI / 2, Math.PI, false)
+            context.stroke()
+          }
+          RotationAnimator on rotation {
+            from: 0
+            to: 360
+            duration: 900
+            loops: Animation.Infinite
+            running: imageSpinner.running
+          }
+        }
       }
 
       onRemoteMayStartChanged: admitRemote()
