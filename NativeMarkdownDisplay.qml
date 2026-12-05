@@ -51,6 +51,7 @@ Item {
   // Narrow image backend interface (source, status, sourceSize), also used by
   // the offscreen regression without opening any network connection.
   property Component imageRequestComponent: nativeImageRequest
+  property Component remoteImageRequestComponent: unavailableRemoteImageRequest
   readonly property string transparentImageSlot:
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII="
   property int tableToolbarSourceStart: -1
@@ -2789,6 +2790,15 @@ Item {
     }
   }
 
+  Component {
+    id: unavailableRemoteImageRequest
+    Item {
+      property url source: ""
+      readonly property int status: source.toString() ? Image.Error : Image.Null
+      readonly property size sourceSize: Qt.size(0, 0)
+    }
+  }
+
   Repeater {
     model: root.images
     delegate: Item {
@@ -2854,7 +2864,8 @@ Item {
         id: imageRequest
         anchors.fill: parent
         active: renderedImage.requestSource !== ""
-        sourceComponent: root.imageRequestComponent
+        sourceComponent: renderedImage.remote
+          ? root.remoteImageRequestComponent : root.imageRequestComponent
       }
 
       Binding {

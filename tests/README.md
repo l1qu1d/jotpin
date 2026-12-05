@@ -7,7 +7,7 @@ files.
 ## Test dependencies
 
 The complete headless suite uses Bash, Node.js, jq, ripgrep, Perl, the Lua compiler
-(`luac`), GNU coreutils/findutils, Omarchy's `omarchy` validator, Quickshell's
+(`luac`), curl, GNU coreutils/findutils, Omarchy's `omarchy` validator, Quickshell's
 offscreen Qt backend, and `md2html` from `md4c`. Syntax highlighting and
 spellcheck use the generated assets committed to the repository; the suite
 does not fetch npm packages or depend on system spelling or highlighting
@@ -64,6 +64,12 @@ Wait for the specific lifecycle under test: parser completion is not equivalent
 to the completion of a deferred styled-document repaint. When testing settled
 appearance, wait for that repaint too; rapid-edit tests intentionally exercise
 the intermediate state separately.
+
+For remote-image changes, test admission and transport separately. The offscreen
+widget test checks hidden tabs, scrolling, and spinner placement. The adjacent
+loopback test runs the real loader to verify a normal image, redirect, transfer
+size limit without a Content-Length header, and a stalled transfer deadline.
+The fake image widget cannot certify network limits.
 
 The pointer suite runs Qt's offscreen software renderer, so pixel assertions
 can prove that a visible property actually produces a visible marker. Its

@@ -106,7 +106,7 @@ run_installer "$FREE_HOME" free
 readonly FREE_INSTALL_DIR="$FREE_HOME/.config/omarchy/plugins/dev.jotpin"
 for file in manifest.json EditorModel.js HtmlEntities.js SpellcheckModel.js \
     SyntaxHighlight.js JotPin.qml JotPinButton.qml HostIntegration.qml \
-    NativeMarkdownDisplay.qml README.md PORTING.md LICENSE \
+    NativeMarkdownDisplay.qml BoundedRemotePreview.qml README.md PORTING.md LICENSE \
     THIRD_PARTY_NOTICES.md welcome.md; do
   cmp -s "$ROOT_DIR/$file" "$FREE_INSTALL_DIR/$file" || \
     fail "installed plugin file differs: $file"
