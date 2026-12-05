@@ -37,6 +37,12 @@ const server = http.createServer((request, response) => {
       response.end()
     }
     send()
+  } else if (path === "/declared-large") {
+    response.writeHead(200, { "Content-Type": "image/png", "Content-Length": 6 * 1024 * 1024 })
+    response.end(png)
+  } else if (path === "/slow" && counts[path] === 2) {
+    response.writeHead(200, { "Content-Type": "image/png", "Content-Length": png.length })
+    response.end(png)
   } else if (path === "/slow") {
     const startedAt = Date.now()
     response.writeHead(200, { "Content-Type": "image/png" })
@@ -60,7 +66,7 @@ async function run() {
   try {
     const [status] = await once(child, "close")
     assert.equal(status, 0)
-    assert.deepEqual({ ...counts }, { "/image": 2, "/redirect": 1, "/large": 1, "/slow": 1 })
+    assert.deepEqual({ ...counts }, { "/image": 2, "/redirect": 1, "/large": 1, "/slow": 2, "/declared-large": 1, "/missing": 1 })
     assert.ok(slowFinishedAfterMs >= 8000 && slowFinishedAfterMs < 11000,
       "slow transfer should close within its 10-second transport deadline: " + slowFinishedAfterMs)
   } finally {

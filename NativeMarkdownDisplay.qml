@@ -1006,11 +1006,18 @@ Item {
     }
   }
 
+  function remoteFailureKindAt(index) {
+    var model = images[index]
+    var delegate = imageDelegates.itemAt(index)
+    return model && model.kind === "remote" && delegate &&
+      delegate.ownerUrl === String(model.url || "") ? delegate.failureKind : ""
+  }
+
   function imageHasDocumentObject(index) {
     var model = images[index]
     var state = imageLoadStateAt(index)
     return Boolean(model) && (state === "ready" ||
-      model.kind === "remote" && state !== "error")
+      model.kind === "remote" && (state !== "error" || remoteFailureKindAt(index) !== ""))
   }
 
   function imageInViewport(geometry) {
@@ -1071,6 +1078,11 @@ Item {
 
   function effectiveImageSize(index) {
     var model = images[index] || {}
+    if (imageLoadStateAt(index) === "error" && remoteFailureKindAt(index)) {
+      var cardWidth = Math.min(320, Math.max(48, width - horizontalPadding * 2))
+      return {width: cardWidth, height: cardWidth >= 292 ? 85
+        : cardWidth >= 190 ? 156 : 198}
+    }
     var natural = imageSizeCache[imageSourceUrl(model)]
     if (!natural || natural.width <= 0 || natural.height <= 0) {
       if (model.kind !== "remote") return null
@@ -2831,6 +2843,31 @@ Item {
     }
   }
 
+  component ImageRecoveryButton: Button {
+    id: control
+    hoverEnabled: true
+    font.family: root.fontFamily
+    font.pixelSize: 11
+    leftPadding: 4
+    rightPadding: 4
+    background: Rectangle {
+      radius: 4
+      color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b,
+        control.down ? 0.22 : control.hovered ? 0.16 : 0.08)
+      border.color: control.visualFocus ? root.accent : Qt.rgba(
+        root.foreground.r, root.foreground.g, root.foreground.b, 0.32)
+    }
+    contentItem: Text {
+      text: control.text
+      textFormat: Text.PlainText
+      font: control.font
+      color: root.foreground
+      horizontalAlignment: Text.AlignHCenter
+      verticalAlignment: Text.AlignVCenter
+      elide: Text.ElideRight
+    }
+  }
+
   ListModel { id: imageDelegateRows }
 
   Repeater {
@@ -2854,7 +2891,7 @@ Item {
       readonly property bool remoteMayStart: remote && root.remoteImageLoadingEnabled &&
         root.initialLayoutReady && intersectsViewport && resolvedSource !== ""
       property string admittedRemoteUrl: ""
-      z: 1
+      z: failureCard.visible ? 4 : 1
       // For a remote source, this very Image paints the pixels and supplies
       // natural dimensions; it cannot cause an extra sizing request.
       readonly property string requestSource: remote
@@ -2864,8 +2901,13 @@ Item {
         ? imageRequest.item.status : Image.Null
       readonly property size sourceSize: imageRequest.item
         ? imageRequest.item.sourceSize : Qt.size(0, 0)
+      readonly property string failureKind: remote && status === Image.Error &&
+        imageRequest.item && imageRequest.item.failureKind !== undefined
+        ? (imageRequest.item.failureKind || "unavailable") : ""
+      readonly property bool recoveryEnabled: remoteMayStart && failureKind !== "" &&
+        /^https?:\/\//i.test(resolvedSource)
       visible: remote && intersectsViewport &&
-        (status === Image.Ready || status === Image.Loading)
+        (status === Image.Ready || status === Image.Loading || recoveryEnabled)
       x: geometry ? Number(geometry.x) : 0
       y: geometry ? Number(geometry.y) : 0
       width: geometry ? Number(geometry.width) : 0
@@ -2885,6 +2927,92 @@ Item {
         if (cachedState || status === Image.Ready || status === Image.Error)
           root.setImageLoadState(index, ownerRequestId, ownerUrl,
             cachedState || (status === Image.Ready ? "ready" : "error"))
+      }
+
+      function retryRemote() {
+        if (!recoveryEnabled || failureKind !== "timeout" ||
+            !imageRequest.item.retry()) return false
+        root.setImageLoadState(index, ownerRequestId, ownerUrl, "loading")
+        return true
+      }
+
+      Rectangle {
+        id: failureCard
+        objectName: "nativeImageFailureCard"
+        anchors.fill: parent
+        visible: renderedImage.recoveryEnabled
+        radius: 6
+        color: root.background
+        border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.35)
+
+        Column {
+          anchors.fill: parent
+          anchors.margins: 7
+          spacing: 4
+          Text {
+            width: parent.width
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: root.foreground
+            font.pixelSize: 13
+            font.bold: true
+            text: renderedImage.failureKind === "timeout" ? "Image request timed out."
+              : renderedImage.failureKind === "too-large" ? "Image exceeds the 5 MiB preview limit."
+              : "Image cannot be displayed."
+          }
+          Text {
+            objectName: "nativeImageOriginalUrl"
+            width: parent.width
+            textFormat: Text.PlainText
+            elide: Text.ElideMiddle
+            text: renderedImage.ownerUrl
+            color: root.foreground
+            font.pixelSize: 12
+            Accessible.name: text
+          }
+          Flow {
+            width: parent.width
+            spacing: 4
+            ImageRecoveryButton {
+              objectName: "nativeImageOpenOriginal"
+              width: Math.min(105, parent.width)
+              height: 29
+              text: "Open original"
+              onClicked: {
+                if (renderedImage.recoveryEnabled)
+                  root.linkActivated(renderedImage.resolvedSource)
+              }
+            }
+            ImageRecoveryButton {
+              objectName: "nativeImageCopyLink"
+              width: Math.min(86, parent.width)
+              height: 29
+              text: "Copy link"
+              onClicked: {
+                if (!renderedImage.recoveryEnabled) return
+                urlClipboard.selectAll()
+                urlClipboard.copy()
+                urlClipboard.deselect()
+              }
+            }
+            ImageRecoveryButton {
+              objectName: "nativeImageRetry"
+              visible: renderedImage.failureKind === "timeout"
+              width: Math.min(76, parent.width)
+              height: 29
+              text: "Retry"
+              onClicked: renderedImage.retryRemote()
+            }
+          }
+        }
+
+        TextEdit {
+          id: urlClipboard
+          visible: false
+          readOnly: true
+          textFormat: TextEdit.PlainText
+          text: renderedImage.ownerUrl
+        }
       }
 
       Rectangle {

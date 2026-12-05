@@ -7,19 +7,34 @@ Item {
   readonly property int maxBytes: 5 * 1024 * 1024
   readonly property int timeoutSeconds: 10
   property bool fetching: false
-  property bool failed: false
-  readonly property int status: failed ? Image.Error
+  property int transferGeneration: 0
+  property string failureKind: ""
+  readonly property int status: failureKind !== "" ? Image.Error
     : fetching ? Image.Loading : decodedImage.status
   readonly property size sourceSize: decodedImage.sourceSize
 
-  function finish(payload) {
-    if (!fetching) return
+  function finish(generation, payload, reason) {
+    if (!fetching || generation !== transferGeneration) return
     if (payload) decodedImage.source = "data:application/octet-stream;base64," + payload
-    else failed = true
+    else failureKind = reason || "unavailable"
     fetching = false
   }
 
-  onSourceChanged: fetching = source.toString() !== ""
+  function retry() {
+    if (fetching || failureKind !== "timeout" || source.toString() === "") return false
+    transferGeneration++
+    fetching = true
+    failureKind = ""
+    return true
+  }
+
+  onSourceChanged: {
+    transferGeneration++
+    fetching = false
+    failureKind = ""
+    decodedImage.source = ""
+    if (source.toString() !== "") fetching = true
+  }
 
   Image {
     id: decodedImage
@@ -34,16 +49,27 @@ Item {
     active: remoteImage.fetching
     sourceComponent: Item {
       id: transfer
+      readonly property int generation: remoteImage.transferGeneration
+      property bool finishing: false
       property var exitCode: null
       property bool streamDone: false
 
       function settle() {
-        if (exitCode === null || (exitCode === 0 && !streamDone)) return
-        const payload = exitCode === 0 ? stdout.text : ""
+        if (finishing || exitCode === null || (exitCode === 0 && !streamDone)) return
+        finishing = true
+        const result = exitCode === 0
+          ? /^([A-Za-z0-9+/=]*)\n([0-9]+) ([0-9]+) ([0-9]+)\n?$/.exec(stdout.text)
+          : null
+        const payload = result ? result[1] : ""
         const padding = payload.endsWith("==") ? 2 : payload.endsWith("=") ? 1 : 0
         const byteCount = payload.length * 3 / 4 - padding
-        Qt.callLater(remoteImage.finish,
-          byteCount > 0 && byteCount <= remoteImage.maxBytes ? payload : "")
+        const curlCode = result ? Number(result[2]) : -1
+        const complete = result && curlCode === 0 && result[3] === "0" &&
+          result[4] === "0" && byteCount > 0
+        const reason = byteCount > remoteImage.maxBytes || curlCode === 63
+          ? "too-large" : curlCode === 28 ? "timeout" : "unavailable"
+        Qt.callLater(remoteImage.finish, transfer.generation,
+          complete && byteCount <= remoteImage.maxBytes ? payload : "", reason)
       }
 
       Process {
@@ -51,11 +77,13 @@ Item {
         stdinEnabled: true
         // A fixed pipeline caps bytes even when the server omits length.
         // Send a quoted URL on stdin to keep it out of shell source and the
-        // process list. Qt decodes the result without another request.
+        // process list. The trailer reports pipeline statuses separately
+        // from the bounded bytes. Qt decodes without another request.
         command: ["bash", "-o", "pipefail", "-c",
           'curl -q --silent --fail --globoff --location --max-redirs 5' +
           ' --proto "=http,https" --proto-redir "$1" --max-time "$2"' +
-          ' --max-filesize "$3" --config - | head -c "$(($3 + 1))" | base64 -w0',
+          ' --max-filesize "$3" --config - | head -c "$(($3 + 1))" | base64 -w0' +
+          ' ; printf "\\n%s %s %s\\n" "${PIPESTATUS[@]}"',
           "jotpin-image", /^https:/i.test(remoteImage.source.toString())
             ? "=https" : "=http,https",
           String(remoteImage.timeoutSeconds), String(remoteImage.maxBytes)]
@@ -80,7 +108,7 @@ Item {
       Timer {
         interval: (remoteImage.timeoutSeconds + 1) * 1000
         running: true
-        onTriggered: Qt.callLater(remoteImage.finish, "")
+        onTriggered: Qt.callLater(remoteImage.finish, transfer.generation, "", "unavailable")
       }
     }
   }
