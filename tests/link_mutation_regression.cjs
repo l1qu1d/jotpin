@@ -41,7 +41,8 @@ function replaceOnce(text, from, to, occurrences = 1) {
 }
 try {
   for (const entry of ['EditorModel.js', 'SyntaxHighlight.js', 'markdown', 'syntax',
-    'JotPinButton.qml', 'HostIntegration.qml', 'HtmlEntities.js', 'SpellcheckModel.js',
+    'JotPinButton.qml', 'HostIntegration.qml', 'BoundedRemotePreview.qml',
+    'HtmlEntities.js', 'SpellcheckModel.js',
     'spellcheck', 'assets'])
     fs.cpSync(path.join(root, entry), path.join(temporary, entry), {recursive: true});
   fs.mkdirSync(path.join(temporary, 'tests/isolated'), {recursive: true});
