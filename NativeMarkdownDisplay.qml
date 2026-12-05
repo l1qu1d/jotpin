@@ -204,6 +204,7 @@ Item {
     codeHighlightResults = []
     codeHighlightPendingCount = 0
     images = []
+    imageDelegateRows.clear()
     imageLoadStates = []
     imageRects = []
     quoteRailRects = []
@@ -972,6 +973,37 @@ Item {
     if (localBase && localBase.toLowerCase().indexOf("file://") !== 0) return ""
     return localBase ? localBase.replace(/\/+$/, "") + "/" + encoded
       : String(Qt.resolvedUrl(encoded))
+  }
+
+  function reconcileImageDelegates(nextImages) {
+    // Keep request ownership stable across ordinary reparses. Source offsets,
+    // alt text and dimensions can change without changing the referenced image.
+    var rows = nextImages.map(function(image) {
+      var kind = String(image && image.kind || "")
+      var url = String(image && image.url || "")
+      return {imageIdentity: JSON.stringify([kind, url]), imageKind: kind, imageUrl: url}
+    })
+    var remaining = new Map()
+    for (var row of rows)
+      remaining.set(row.imageIdentity, (remaining.get(row.imageIdentity) || 0) + 1)
+    var discard = []
+    for (var old = 0; old < imageDelegateRows.count; old++) {
+      var identity = imageDelegateRows.get(old).imageIdentity
+      var count = remaining.get(identity) || 0
+      if (count) remaining.set(identity, count - 1)
+      else discard.push(old)
+    }
+    for (var drop = discard.length - 1; drop >= 0; drop--)
+      imageDelegateRows.remove(discard[drop])
+    for (var next = 0; next < rows.length; next++) {
+      var row = rows[next]
+      var current = next
+      while (current < imageDelegateRows.count &&
+          imageDelegateRows.get(current).imageIdentity !== row.imageIdentity)
+        current++
+      if (current >= imageDelegateRows.count) imageDelegateRows.insert(next, row)
+      else if (current !== next) imageDelegateRows.move(current, next, 1)
+    }
   }
 
   function imageHasDocumentObject(index) {
@@ -2799,21 +2831,26 @@ Item {
     }
   }
 
+  ListModel { id: imageDelegateRows }
+
   Repeater {
-    model: root.images
+    id: imageDelegates
+    model: imageDelegateRows
     delegate: Item {
       id: renderedImage
       required property int index
-      required property var modelData
+      required property string imageKind
+      required property string imageUrl
       readonly property int ownerRequestId: root.parseRequestId
-      readonly property string ownerUrl: String(modelData.url || "")
+      readonly property string ownerUrl: imageUrl
       objectName: "nativeImage_" + index
-      readonly property bool remote: modelData.kind === "remote"
-      readonly property string resolvedSource: root.imageSourceUrl(modelData)
+      readonly property bool remote: imageKind === "remote"
+      readonly property string resolvedSource: root.imageSourceUrl({kind: imageKind, url: imageUrl})
       readonly property string cachedState: !remote
         ? root.cachedImageLoadState(resolvedSource) : ""
       readonly property var geometry: root.imageRectangleAt(index)
-      readonly property bool intersectsViewport: root.imageInViewport(geometry)
+      readonly property bool intersectsViewport: Boolean(geometry) && geometry.url === ownerUrl &&
+        root.imageInViewport(geometry)
       readonly property bool remoteMayStart: remote && root.remoteImageLoadingEnabled &&
         root.initialLayoutReady && intersectsViewport && resolvedSource !== ""
       property string admittedRemoteUrl: ""
@@ -2838,7 +2875,7 @@ Item {
       }
 
       function reportStatus() {
-        if (remote && !requestSource) return
+        if (!root || !renderedImage || (remote && !requestSource)) return
         if (status === Image.Ready) {
           if (sourceSize.width <= 0 || sourceSize.height <= 0) return
           var sizes = Object.assign({}, root.imageSizeCache)
@@ -3179,15 +3216,20 @@ Item {
       // the authoritative repaint and mapping rebuild.
       if (!projectedCurrent) root.layoutReady = false
       var parsedImages = Array.isArray(message.images) ? message.images : []
-      root.imageLoadStates = new Array(parsedImages.length)
+      root.images = parsedImages
+      root.reconcileImageDelegates(parsedImages)
+      var nextImageLoadStates = new Array(parsedImages.length)
       for (var imageIndex = 0; imageIndex < parsedImages.length; imageIndex++) {
         var parsedImage = parsedImages[imageIndex] || {}
         var approvedImageSource = root.imageSourceUrl(parsedImage)
-        root.imageLoadStates[imageIndex] = !approvedImageSource ? "error"
-          : parsedImage.kind === "remote" ? "deferred"
-          : root.cachedImageLoadState(approvedImageSource) || "loading"
+        var delegate = imageDelegates.itemAt(imageIndex)
+        nextImageLoadStates[imageIndex] = !approvedImageSource ? "error"
+          : parsedImage.kind !== "remote"
+            ? root.cachedImageLoadState(approvedImageSource) || "loading"
+          : delegate && delegate.status === Image.Ready ? "ready"
+          : delegate && delegate.status === Image.Error ? "error" : "deferred"
       }
-      root.images = parsedImages
+      root.imageLoadStates = nextImageLoadStates
       if (!root.imageResizeActive && root.previewImageIndex >= 0) {
         var previewModel = root.previewImageIndex < root.images.length
           ? root.images[root.previewImageIndex] : null

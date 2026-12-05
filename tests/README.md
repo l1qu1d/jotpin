@@ -69,7 +69,7 @@ For remote-image changes, test admission and transport separately. The offscreen
 widget test checks hidden tabs, scrolling, and spinner placement. The adjacent
 loopback test runs the real loader to verify a normal image, redirect, transfer
 size limit without a Content-Length header, and a stalled transfer deadline.
-The fake image widget cannot certify network limits.
+Edits and reorders must not re-request unchanged images. The fake image widget cannot certify network limits.
 
 The pointer suite runs Qt's offscreen software renderer, so pixel assertions
 can prove that a visible property actually produces a visible marker. Its
