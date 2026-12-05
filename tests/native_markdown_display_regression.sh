@@ -21,7 +21,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for command in quickshell timeout rg mktemp mkdir cp ln sed; do
+for command in quickshell timeout rg mktemp mkdir cp ln sed node curl; do
   command -v "$command" >/dev/null 2>&1 || fail "$command is missing"
 done
 
@@ -114,6 +114,26 @@ if rg -q 'NATIVE_REMOTE_FAIL:|ERROR qml:|ReferenceError:|TypeError:|SyntaxError:
 fi
 rg 'NATIVE_REMOTE_PASS:' "$CURRENT_OUTPUT_PATH" || \
   fail "native remote image regression did not report success"
+
+# Exercise the actual transport and Qt decoder against a disposable loopback
+# fixture. This does not contact the internet or open the active desktop.
+cp -- "$ROOT_DIR/BoundedRemotePreview.qml" "$CONFIG_DIR/"
+cp -- "$ROOT_DIR/tests/isolated/native_markdown_remote_transfer.qml" \
+  "$CONFIG_DIR/remote-transfer.qml"
+CURRENT_OUTPUT_PATH="$TEST_TMP_DIR/remote-transfer.log"
+if ! env -u QT_QPA_PLATFORMTHEME -u WAYLAND_DISPLAY -u DISPLAY \
+    XDG_CONFIG_HOME="$CONFIG_DIR" XDG_STATE_HOME="$TEST_TMP_DIR/state" \
+    XDG_CACHE_HOME="$TEST_TMP_DIR/cache" XDG_DATA_HOME="$TEST_TMP_DIR/data" \
+    XDG_RUNTIME_DIR="$REMOTE_RUNTIME_DIR" QT_QPA_PLATFORM=offscreen \
+    node "$ROOT_DIR/tests/native_markdown_remote_transfer.cjs" \
+      "$CONFIG_DIR/remote-transfer.qml" >"$CURRENT_OUTPUT_PATH" 2>&1; then
+  fail "bounded remote transfer regression failed"
+fi
+if rg -q 'NATIVE_TRANSFER_FAIL:|ERROR qml:|ReferenceError:|TypeError:|SyntaxError:|Binding loop detected' "$CURRENT_OUTPUT_PATH"; then
+  fail "bounded remote transfer regression emitted a QML/runtime error"
+fi
+rg 'NATIVE_TRANSFER_PASS:' "$CURRENT_OUTPUT_PATH" || \
+  fail "bounded remote transfer regression did not report success"
 
 CURRENT_OUTPUT_PATH=""
 printf 'PASS: native Markdown display passed at Omarchy scales %s (%s)\n' \

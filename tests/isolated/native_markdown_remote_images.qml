@@ -50,7 +50,7 @@ ShellRoot {
       viewportRenderingEnabled: true
       viewportHeight: 120
       viewportOverscan: 5000 // Overscan is for layout, not image requests.
-      imageRequestComponent: noNetworkImage
+      remoteImageRequestComponent: noNetworkImage
       sourceText: shell.source
     }
   }

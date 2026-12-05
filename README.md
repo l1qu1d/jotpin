@@ -83,7 +83,8 @@ from the Apps list.
   when the Markdown places them beside prose. Relative image paths resolve from the active note, and failed
   images remain visible as editable text instead of disappearing. Remote HTTP(S)
   images load when their preview first comes into view and show a spinner while
-  loading. Viewing a remote image connects to its host, even in an imported
+  loading. Each remote download is limited to 5 MiB and 10 seconds. Viewing a
+  remote image connects to its host, even in an imported
   note. Switch to source mode before opening an untrusted note to avoid image
   requests.
 - Highlight fenced code locally with 31 bundled grammars, including Dart; the
@@ -255,7 +256,7 @@ when you intentionally want to remove the corresponding user data.
 JotPin runs inside Omarchy's Quickshell process and uses the packaged
 `qs.Commons` and `qs.Ui` QML modules. Floating windows use Hyprland's Lua
 configuration API through `hyprctl`. Omarchy includes these dependencies,
-GNU coreutils, and findutils.
+GNU coreutils, and findutils. Remote image previews use curl.
 
 No account or cloud service is needed. Markdown parsing, syntax highlighting,
 and English (US) spellcheck run locally with bundled workers and dictionaries.

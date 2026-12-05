@@ -173,7 +173,7 @@ fi
 
 for file in manifest.json EditorModel.js HtmlEntities.js SpellcheckModel.js \
     SyntaxHighlight.js JotPin.qml JotPinButton.qml HostIntegration.qml \
-    NativeMarkdownDisplay.qml README.md PORTING.md LICENSE \
+    NativeMarkdownDisplay.qml BoundedRemotePreview.qml README.md PORTING.md LICENSE \
     THIRD_PARTY_NOTICES.md welcome.md assets/jotpin-icon.png hypr/jotpin.lua \
     markdown/MarkdownParserWorker.js spellcheck/SpellcheckWorker.mjs \
     spellcheck/DictionaryPart1.mjs spellcheck/DictionaryPart2.mjs \
@@ -270,7 +270,7 @@ cp -- \
   "$ROOT_DIR/JotPin.qml" \
   "$ROOT_DIR/JotPinButton.qml" \
   "$ROOT_DIR/HostIntegration.qml" \
-  "$ROOT_DIR/NativeMarkdownDisplay.qml" \
+  "$ROOT_DIR/NativeMarkdownDisplay.qml" "$ROOT_DIR/BoundedRemotePreview.qml" \
   "$ROOT_DIR/README.md" \
   "$ROOT_DIR/PORTING.md" \
   "$ROOT_DIR/LICENSE" \

@@ -8115,6 +8115,7 @@ Item {
                 width: editorViewport.width
                 height: Math.max(editorViewport.height, implicitHeight)
                 viewportRenderingEnabled: true
+                remoteImageRequestComponent: Component { BoundedRemotePreview {} }
                 remoteImageLoadingEnabled: root.startupContentRevealed &&
                   !root.rawMode && !root.loadingFromFile &&
                   root.pendingEditorStateRestorePath === "" &&

@@ -55,7 +55,7 @@ ln -s /usr/share/omarchy/shell/Commons "$CONFIG_DIR/Commons"
 ln -s /usr/share/omarchy/shell/Ui "$CONFIG_DIR/Ui"
 cp -- "$ROOT_DIR/JotPin.qml" "$ROOT_DIR/JotPinButton.qml" \
   "$ROOT_DIR/HostIntegration.qml" \
-  "$ROOT_DIR/NativeMarkdownDisplay.qml" \
+  "$ROOT_DIR/NativeMarkdownDisplay.qml" "$ROOT_DIR/BoundedRemotePreview.qml" \
   "$ROOT_DIR/EditorModel.js" "$ROOT_DIR/HtmlEntities.js" \
   "$ROOT_DIR/SpellcheckModel.js" "$ROOT_DIR/SyntaxHighlight.js" \
   "$CONFIG_DIR/jotpin/"

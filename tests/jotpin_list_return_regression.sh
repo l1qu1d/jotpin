@@ -27,7 +27,7 @@ mkdir -m 700 -p -- "$CONFIG_DIR/jotpin/markdown" \
 cp -- "$ROOT_DIR/tests/isolated/jotpin_list_return.qml" \
   "$CONFIG_DIR/shell.qml"
 cp -- "$ROOT_DIR/JotPin.qml" "$ROOT_DIR/JotPinButton.qml" \
-  "$ROOT_DIR/HostIntegration.qml" "$ROOT_DIR/NativeMarkdownDisplay.qml" \
+  "$ROOT_DIR/HostIntegration.qml" "$ROOT_DIR/NativeMarkdownDisplay.qml" "$ROOT_DIR/BoundedRemotePreview.qml" \
   "$ROOT_DIR/EditorModel.js" "$ROOT_DIR/HtmlEntities.js" \
   "$ROOT_DIR/SpellcheckModel.js" "$ROOT_DIR/SyntaxHighlight.js" \
   "$CONFIG_DIR/jotpin/"

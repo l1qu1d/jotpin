@@ -8,7 +8,7 @@ mkdir -p "$TEST_TMP_DIR"/{config/jotpin,home,state,cache,data,runtime}
 chmod 700 "$TEST_TMP_DIR/runtime"
 ln -s /usr/share/omarchy/shell/Commons "$TEST_TMP_DIR/config/Commons"
 ln -s /usr/share/omarchy/shell/Ui "$TEST_TMP_DIR/config/Ui"
-cp "$ROOT_DIR/"{JotPin.qml,JotPinButton.qml,HostIntegration.qml,NativeMarkdownDisplay.qml,EditorModel.js,HtmlEntities.js,SpellcheckModel.js,SyntaxHighlight.js} "$TEST_TMP_DIR/config/jotpin/"
+cp "$ROOT_DIR/"{JotPin.qml,JotPinButton.qml,HostIntegration.qml,NativeMarkdownDisplay.qml,BoundedRemotePreview.qml,EditorModel.js,HtmlEntities.js,SpellcheckModel.js,SyntaxHighlight.js} "$TEST_TMP_DIR/config/jotpin/"
 cp -r "$ROOT_DIR/markdown" "$ROOT_DIR/spellcheck" "$ROOT_DIR/syntax" "$TEST_TMP_DIR/config/jotpin/"
 cp "$ROOT_DIR/tests/isolated/startup.qml" "$TEST_TMP_DIR/config/shell.qml"
 cat > "$TEST_TMP_DIR/image.svg" <<'SVG'

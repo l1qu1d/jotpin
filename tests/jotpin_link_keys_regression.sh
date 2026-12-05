@@ -44,7 +44,7 @@ cp "$ROOT_DIR/assets/jotpin-icon.png" "$CONFIG_DIR/jotpin/assets/"
 cp -- "$ROOT_DIR/tests/isolated/jotpin_link_keys.qml" \
   "$CONFIG_DIR/shell.qml"
 cp -- "$ROOT_DIR/JotPin.qml" "$ROOT_DIR/JotPinButton.qml" \
-  "$ROOT_DIR/HostIntegration.qml" "$ROOT_DIR/NativeMarkdownDisplay.qml" \
+  "$ROOT_DIR/HostIntegration.qml" "$ROOT_DIR/NativeMarkdownDisplay.qml" "$ROOT_DIR/BoundedRemotePreview.qml" \
   "$ROOT_DIR/EditorModel.js" "$ROOT_DIR/HtmlEntities.js" \
   "$ROOT_DIR/SpellcheckModel.js" "$ROOT_DIR/SyntaxHighlight.js" \
   "$CONFIG_DIR/jotpin/"
