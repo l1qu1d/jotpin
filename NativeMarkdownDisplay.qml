@@ -48,6 +48,9 @@ Item {
   property real viewportOverscan: Math.max(256, viewportHeight)
   // The editor sets this only once the preview is actually revealed.
   property bool remoteImageLoadingEnabled: false
+  // Unlike transient preview visibility, disabling this preference releases
+  // active remote loaders and removes their pixels without touching local images.
+  property bool remoteImagePreferenceEnabled: true
   // Narrow image backend interface (source, status, sourceSize), also used by
   // the offscreen regression without opening any network connection.
   property Component imageRequestComponent: nativeImageRequest
@@ -1016,8 +1019,10 @@ Item {
   function imageHasDocumentObject(index) {
     var model = images[index]
     var state = imageLoadStateAt(index)
-    return Boolean(model) && (state === "ready" ||
-      model.kind === "remote" && (state !== "error" || remoteFailureKindAt(index) !== ""))
+    return Boolean(model) &&
+      (model.kind !== "remote" || root.remoteImagePreferenceEnabled) &&
+      (state === "ready" || model.kind === "remote" &&
+        (state !== "error" || remoteFailureKindAt(index) !== ""))
   }
 
   function imageInViewport(geometry) {
@@ -1040,8 +1045,9 @@ Item {
     var index = Math.max(0, Number(indexValue) || 0)
     var model = index < images.length ? images[index] || {} : {}
     var state = String(stateValue || imageLoadStateAt(index))
-    if (state !== "error") return "Loading image..."
-    var message = "Image cannot be displayed."
+    var disabled = model.kind === "remote" && !root.remoteImagePreferenceEnabled
+    if (!disabled && state !== "error") return "Loading image..."
+    var message = disabled ? "Remote image hidden." : "Image cannot be displayed."
     var alt = String(model.alt || "")
     return Boolean(model.standalone) || !alt
       ? message : message + " " + alt
@@ -1053,7 +1059,8 @@ Item {
     if (Number(requestIdValue) !== parseRequestId || index >= images.length)
       return
     var model = images[index] || {}
-    if (String(model.url || "") !== String(urlValue || "")) return
+    if (String(model.url || "") !== String(urlValue || "") ||
+        (model.kind === "remote" && !root.remoteImagePreferenceEnabled)) return
     var state = String(stateValue || "loading")
     if (state !== "ready" && state !== "error") state = "loading"
     if (imageLoadStateAt(index) === state) return
@@ -2888,14 +2895,17 @@ Item {
       readonly property var geometry: root.imageRectangleAt(index)
       readonly property bool intersectsViewport: Boolean(geometry) && geometry.url === ownerUrl &&
         root.imageInViewport(geometry)
-      readonly property bool remoteMayStart: remote && root.remoteImageLoadingEnabled &&
-        root.initialLayoutReady && intersectsViewport && resolvedSource !== ""
+      readonly property bool remotePreferenceEnabled: root.remoteImagePreferenceEnabled
+      readonly property bool remoteMayStart: remote && remotePreferenceEnabled &&
+        root.remoteImageLoadingEnabled && root.initialLayoutReady &&
+        intersectsViewport && resolvedSource !== ""
       property string admittedRemoteUrl: ""
       z: failureCard.visible ? 4 : 1
       // For a remote source, this very Image paints the pixels and supplies
       // natural dimensions; it cannot cause an extra sizing request.
       readonly property string requestSource: remote
-        ? (admittedRemoteUrl === resolvedSource ? resolvedSource : "")
+        ? (remotePreferenceEnabled && admittedRemoteUrl === resolvedSource
+          ? resolvedSource : "")
         : (cachedState ? "" : resolvedSource)
       readonly property int status: imageRequest.item
         ? imageRequest.item.status : Image.Null
@@ -2906,7 +2916,7 @@ Item {
         ? (imageRequest.item.failureKind || "unavailable") : ""
       readonly property bool recoveryEnabled: remoteMayStart && failureKind !== "" &&
         /^https?:\/\//i.test(resolvedSource)
-      visible: remote && intersectsViewport &&
+      visible: remote && remotePreferenceEnabled && intersectsViewport &&
         (status === Image.Ready || status === Image.Loading || recoveryEnabled)
       x: geometry ? Number(geometry.x) : 0
       y: geometry ? Number(geometry.y) : 0
@@ -3080,6 +3090,9 @@ Item {
         }
       }
 
+      onRemotePreferenceEnabledChanged: {
+        if (remote && !remotePreferenceEnabled) admittedRemoteUrl = ""
+      }
       onRemoteMayStartChanged: admitRemote()
       onResolvedSourceChanged: admitRemote()
       // Qt can update Loader/item bindings as the image status changes.
@@ -3507,6 +3520,21 @@ Item {
       }
       interval = 0
       root.rebuildMappings(requestId)
+    }
+  }
+
+  onRemoteImagePreferenceEnabledChanged: {
+    var states = imageLoadStates.slice()
+    for (var index = 0; index < images.length; index++) {
+      if (images[index].kind === "remote" && imageSourceUrl(images[index]))
+        states[index] = "deferred"
+    }
+    imageLoadStates = states
+    // Keep the exact note and unrelated decoded dimensions/caches. Clear
+    // stale geometry before re-enabling can admit a visible request.
+    if (layoutReady && refreshStyledDocument()) {
+      layoutReady = false
+      settleCurrentDocument()
     }
   }
 

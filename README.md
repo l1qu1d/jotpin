@@ -84,9 +84,11 @@ from the Apps list.
   images remain visible as editable text instead of disappearing. Remote HTTP(S)
   images load when their preview first comes into view and show a spinner while
   loading. Each remote download is limited to 5 MiB and 10 seconds. Viewing a
-  remote image connects to its host, even in an imported
-  note. Switch to source mode before opening an untrusted note to avoid image
-  requests.
+  remote image connects to its host, even in an imported note. On a fresh
+  install, JotPin asks once while keeping the editor usable; remote previews
+  are on by default, with no prompt per image. Turn off **Settings → Show
+  remote images** to stop and hide remote previews without affecting local
+  images. You can also switch to Raw mode before opening an untrusted note.
 - Highlight fenced code locally with 31 bundled grammars, including Dart; the
   complete canonical names and accepted aliases are listed under
   [Supported fenced-code languages](#supported-fenced-code-languages).

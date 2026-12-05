@@ -273,6 +273,9 @@ Item {
   readonly property int maximumFileTabRows: 5
   property bool shortcutHelpOpen: false
   property bool settingsOpen: false
+  property bool showRemoteImages: true
+  property bool remoteImageOnboardingSeen: false
+  property bool remoteImagePromptWasShown: false
   property string settingsDefaultNotesDirectory: ""
   property string settingsMessage: ""
   property bool settingsDirectoryChangeInFlight: false
@@ -935,6 +938,14 @@ Item {
   function toggleSettings() {
     if (root.settingsOpen) root.closeSettings()
     else root.openSettings()
+  }
+
+  function setShowRemoteImages(enabled) {
+    if (!root.presentationSettingsLoaded) return false
+    root.showRemoteImages = Boolean(enabled)
+    root.remoteImageOnboardingSeen = true
+    root.schedulePersistedSettingsSave()
+    return true
   }
 
   function applyDefaultNotesDirectory(value) {
@@ -1848,9 +1859,11 @@ Item {
     var storedRecentFiles = []
     var storedGeneratedUntitledPaths = []
     var storedSpellcheckEnabled = true
+    var storedShowRemoteImages = true
+    var storedRemoteImageOnboardingSeen = false
     try {
       var parsed = JSON.parse(String(rawValue || ""))
-      if (parsed) {
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         storedSettingsParsed = true
         storedSettingsVersion = Number(parsed.version)
         if (!isFinite(storedSettingsVersion)) storedSettingsVersion = 0
@@ -1875,6 +1888,13 @@ Item {
         storedRecentFiles = root.recentFilePathsFromValue(parsed.recentFiles)
         storedGeneratedUntitledPaths =
           root.generatedUntitledPathsFromValue(parsed.generatedUntitledPaths)
+        if (typeof parsed.showRemoteImages === "boolean")
+          storedShowRemoteImages = parsed.showRemoteImages
+        // A successfully read existing profile is not a first installation.
+        // New versions write the marker even while a fresh prompt is pending.
+        storedRemoteImageOnboardingSeen =
+          typeof parsed.remoteImageOnboardingSeen === "boolean"
+            ? parsed.remoteImageOnboardingSeen : true
         if (parsed.spellcheck && parsed.spellcheck.enabled !== undefined)
           storedSpellcheckEnabled = storedSettingsVersion < 10
             ? true : Boolean(parsed.spellcheck.enabled)
@@ -1914,6 +1934,8 @@ Item {
     else if (storedFileTabRows > 0)
       root.fileTabRows = storedFileTabRows
     root.hydrateShortcuts(storedShortcuts)
+    root.showRemoteImages = storedShowRemoteImages
+    root.remoteImageOnboardingSeen = storedRemoteImageOnboardingSeen
     root.spellcheckEnabled = hadPendingSpellcheck
       ? root.pendingSpellcheckEnabled === 1 : storedSpellcheckEnabled
     var pendingShortcutIds = root.shortcutIds()
@@ -2011,6 +2033,8 @@ Item {
       openFiles: root.persistedOpenFilePaths(),
       recentFiles: root.recentFiles,
       generatedUntitledPaths: root.persistedGeneratedUntitledPaths(),
+      showRemoteImages: root.showRemoteImages,
+      remoteImageOnboardingSeen: root.remoteImageOnboardingSeen,
       spellcheck: {
         enabled: root.spellcheckEnabled,
         language: root.spellcheckLanguage
@@ -4886,6 +4910,8 @@ Item {
   }
 
   function dismiss() {
+    if (root.remoteImagePromptWasShown && !root.remoteImageOnboardingSeen)
+      root.setShowRemoteImages(root.showRemoteImages)
     root.captureActiveEditorState(false)
     root.saveNow()
     root.schedulePersistedSettingsSave()
@@ -8050,6 +8076,97 @@ Item {
               }
             }
 
+            // Non-modal: the note remains editable and shortcuts remain
+            // available before the owner makes a remote-image choice.
+            Rectangle {
+              id: remoteImageOnboarding
+              objectName: "remoteImageOnboarding"
+              visible: root.opened && root.startupContentRevealed &&
+                !root.remoteImageOnboardingSeen && !root.settingsOpen &&
+                !root.editorCommandOpen && !root.shortcutHelpOpen &&
+                !root.saveAsOpen && !root.recoveryPromptOpen
+              onVisibleChanged: if (visible) root.remoteImagePromptWasShown = true
+              z: 3
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.top: parent.top
+              anchors.margins: Style.space(6)
+              height: remoteImagePromptCopy.implicitHeight + Style.space(18)
+              color: root.background
+              border.color: root.border
+              radius: Style.cornerRadius
+
+              Column {
+                id: remoteImagePromptCopy
+                anchors.left: parent.left
+                anchors.right: remoteImagePromptDismiss.left
+                anchors.top: parent.top
+                anchors.margins: Style.space(9)
+                spacing: Style.space(6)
+
+                Text {
+                  width: parent.width
+                  text: "Show remote images in previews?"
+                  color: root.foreground
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.body
+                  font.bold: true
+                  wrapMode: Text.WordWrap
+                }
+
+                Text {
+                  width: parent.width
+                  text: "Viewing a remote image contacts its host. " +
+                    "You can change this anytime in Settings."
+                  color: root.foreground
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.bodySmall
+                  wrapMode: Text.WordWrap
+                }
+
+                Row {
+                  spacing: Style.spacing.controlGap
+
+                  JotPinButton {
+                    objectName: "remoteImagePromptKeepOn"
+                    text: "Keep on"
+                    selected: true
+                    focusable: true
+                    onClicked: {
+                      root.setShowRemoteImages(true)
+                      editor.forceActiveFocus()
+                    }
+                  }
+
+                  JotPinButton {
+                    objectName: "remoteImagePromptTurnOff"
+                    text: "Turn off"
+                    focusable: true
+                    onClicked: {
+                      root.setShowRemoteImages(false)
+                      editor.forceActiveFocus()
+                    }
+                  }
+                }
+              }
+
+              JotPinButton {
+                id: remoteImagePromptDismiss
+                objectName: "remoteImagePromptDismiss"
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: Style.space(6)
+                iconText: "×"
+                tooltipText: "Dismiss"
+                Accessible.name: tooltipText
+                focusable: true
+                onClicked: {
+                  root.setShowRemoteImages(root.showRemoteImages)
+                  editor.forceActiveFocus()
+                }
+              }
+            }
+
             Flickable {
               id: editorViewport
               objectName: "startupEditorViewport"
@@ -8058,9 +8175,11 @@ Item {
               anchors.left: parent.left
               anchors.right: parent.right
               anchors.top: editorCommandBar.visible
-                ? editorCommandBar.bottom : parent.top
+                ? editorCommandBar.bottom : remoteImageOnboarding.visible
+                  ? remoteImageOnboarding.bottom : parent.top
               anchors.bottom: parent.bottom
-              anchors.topMargin: editorCommandBar.visible ? Style.space(5) : 0
+              anchors.topMargin: editorCommandBar.visible || remoteImageOnboarding.visible
+                ? Style.space(5) : 0
               clip: true
               boundsBehavior: Flickable.StopAtBounds
               flickableDirection: Flickable.VerticalFlick
@@ -8116,8 +8235,9 @@ Item {
                 height: Math.max(editorViewport.height, implicitHeight)
                 viewportRenderingEnabled: true
                 remoteImageRequestComponent: Component { BoundedRemotePreview {} }
+                remoteImagePreferenceEnabled: root.showRemoteImages
                 remoteImageLoadingEnabled: root.startupContentRevealed &&
-                  !root.rawMode && !root.loadingFromFile &&
+                  root.remoteImageOnboardingSeen && !root.rawMode && !root.loadingFromFile &&
                   root.pendingEditorStateRestorePath === "" &&
                   root.visibleNativeWindow !== ""
                 viewportY: editorViewport.contentY
@@ -8208,6 +8328,7 @@ Item {
 
               TextEdit {
                 id: editor
+                objectName: "editorSourceInput"
                 x: 0
                 y: 0
                 width: editorViewport.width
@@ -8874,6 +8995,57 @@ Item {
                   text: "Choose where Side opens, where new notes are created, " +
                     "how many file-tab rows to show, and how JotPin commands " +
                     "are invoked."
+                  color: Qt.darker(root.foreground, 1.35)
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.bodySmall
+                  wrapMode: Text.WordWrap
+                }
+
+                Switch {
+                  id: remoteImagesSwitch
+                  objectName: "remoteImagesSwitch"
+                  text: "Show remote images"
+                  checked: root.showRemoteImages
+                  onToggled: root.setShowRemoteImages(checked)
+                  padding: 0
+                  spacing: Style.space(8)
+
+                  indicator: Rectangle {
+                    x: remoteImagesSwitch.leftPadding
+                    y: Math.round((remoteImagesSwitch.height - height) / 2)
+                    implicitWidth: Style.space(36)
+                    implicitHeight: Style.space(20)
+                    radius: height / 2
+                    color: remoteImagesSwitch.checked ? Commons.Color.accent
+                      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.15)
+                    border.color: remoteImagesSwitch.visualFocus ? root.foreground : root.border
+
+                    Rectangle {
+                      width: parent.height - Style.space(6)
+                      height: width
+                      radius: width / 2
+                      anchors.verticalCenter: parent.verticalCenter
+                      x: remoteImagesSwitch.checked
+                        ? parent.width - width - Style.space(3) : Style.space(3)
+                      color: remoteImagesSwitch.checked ? root.background : root.foreground
+                    }
+                  }
+
+                  contentItem: Text {
+                    text: remoteImagesSwitch.text
+                    leftPadding: remoteImagesSwitch.indicator.width + remoteImagesSwitch.spacing
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.bodySmall
+                    font.bold: true
+                    color: root.foreground
+                    verticalAlignment: Text.AlignVCenter
+                  }
+                }
+
+                Text {
+                  width: parent.width
+                  text: "Remote images load when they come into view in Preview. " +
+                    "Local images are not affected."
                   color: Qt.darker(root.foreground, 1.35)
                   font.family: Style.font.family
                   font.pixelSize: Style.font.bodySmall
