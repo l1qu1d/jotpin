@@ -53,6 +53,7 @@ run_headless() (
   bash "$ROOT_DIR/tests/native_markdown_parity.sh"
   bash "$ROOT_DIR/tests/native_markdown_performance.sh"
   bash "$ROOT_DIR/tests/startup_regression.sh"
+  bash "$ROOT_DIR/tests/remote_image_preferences_regression.sh"
   bash "$ROOT_DIR/tests/isolated_persistence_regression.sh"
   printf '%s\n' 'PASS: complete production headless suite (including coverage and mutation gates)'
 )
