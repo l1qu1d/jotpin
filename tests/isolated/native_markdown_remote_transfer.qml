@@ -8,6 +8,7 @@ ShellRoot {
   TestCase { id: pointer; when: false }
   property int editPhase: 0
   property int testPhase: 0
+  property int cancellationTicks: 0
   property bool previewEnabled: true
   property string openedUrl: ""
   function child(item, name) {
@@ -39,12 +40,14 @@ ShellRoot {
       viewportRenderingEnabled: true
       remoteImageRequestComponent: Component { BoundedRemotePreview {} }
       remoteImageLoadingEnabled: shell.previewEnabled
+      remoteImagePreferenceEnabled: shell.testPhase !== 4
       onLinkActivated: function(url) { shell.openedUrl = url }
       sourceText: (shell.editPhase ? "Unrelated edit " + shell.editPhase + "\n\n" : "") +
         (shell.editPhase === 2 ? ["redirect", "image", "large", "slow", "declared-large", "missing"]
           : ["image", "redirect", "large", "slow", "declared-large", "missing"]).map(function(name) {
           return "![" + name + "](" + shell.origin + "/" + name + ")"
-        }).join("\n\n")
+        }).join("\n\n") + (shell.testPhase >= 3
+          ? "\n\n![cancelled](" + shell.origin + "/cancelled)" : "")
     }
   }
 
@@ -53,6 +56,15 @@ ShellRoot {
     running: true
     repeat: true
     onTriggered: {
+      if (shell.testPhase === 4) {
+        if (!display.initialLayoutReady || ++shell.cancellationTicks < 15) return
+        if (!require(display.documentPlainText.includes("Remote image hidden.") &&
+              shell.child(display, "nativeImage_6").requestSource === "",
+              "turning off remote images must disarm the original request")) return
+        console.log("NATIVE_TRANSFER_PASS: limits, URL actions, retry, reuse and cancellation")
+        Qt.exit(0)
+        return
+      }
       if (!display.initialLayoutReady ||
           display.imageLoadStateAt(0) !== "ready" ||
           display.imageLoadStateAt(1) !== "ready") return
@@ -114,13 +126,20 @@ ShellRoot {
       if (display.imageLoadStateAt(3) !== "ready") return
       if (!require(!shell.child(slow, "nativeImageFailureCard").visible,
           "successful retry must remove the failure card")) return
-      console.log("NATIVE_TRANSFER_PASS: limits, original URL, clipboard, open, manual retry and request reuse")
-      Qt.exit(0)
+      if (shell.testPhase === 2) {
+        shell.testPhase = 3
+        return
+      }
+      const cancelled = shell.child(display, "nativeImage_6")
+      if (!cancelled || cancelled.status !== Image.Loading) return
+      if (++shell.cancellationTicks < 27) return
+      shell.cancellationTicks = 0
+      shell.testPhase = 4
     }
   }
 
   Timer {
-    interval: 15000
+    interval: 20000
     running: true
     onTriggered: {
       console.error("NATIVE_TRANSFER_FAIL: " + JSON.stringify(display.imageLoadStates))

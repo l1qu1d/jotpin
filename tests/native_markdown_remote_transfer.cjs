@@ -9,6 +9,7 @@ const png = Buffer.from(
 )
 const counts = Object.create(null)
 let slowFinishedAfterMs = null
+let cancelledAfterMs = null
 
 const server = http.createServer((request, response) => {
   const path = request.url
@@ -43,11 +44,14 @@ const server = http.createServer((request, response) => {
   } else if (path === "/slow" && counts[path] === 2) {
     response.writeHead(200, { "Content-Type": "image/png", "Content-Length": png.length })
     response.end(png)
-  } else if (path === "/slow") {
+  } else if (path === "/slow" || path === "/cancelled") {
     const startedAt = Date.now()
     response.writeHead(200, { "Content-Type": "image/png" })
     response.flushHeaders()
-    response.on("close", () => { slowFinishedAfterMs = Date.now() - startedAt })
+    response.on("close", () => {
+      if (path === "/slow") slowFinishedAfterMs = Date.now() - startedAt
+      else cancelledAfterMs = Date.now() - startedAt
+    })
   } else {
     response.writeHead(404).end()
   }
@@ -56,7 +60,7 @@ const server = http.createServer((request, response) => {
 async function run() {
   server.listen(0, "127.0.0.1")
   await once(server, "listening")
-  const child = spawn("timeout", ["--kill-after=1s", "18s", "quickshell",
+  const child = spawn("timeout", ["--kill-after=1s", "23s", "quickshell",
     "--no-duplicate", "--path", process.argv[2]], {
     env: { ...process.env,
       JOTPIN_PREVIEW_TEST_ORIGIN: "http://127.0.0.1:" + server.address().port,
@@ -66,7 +70,9 @@ async function run() {
   try {
     const [status] = await once(child, "close")
     assert.equal(status, 0)
-    assert.deepEqual({ ...counts }, { "/image": 2, "/redirect": 1, "/large": 1, "/slow": 2, "/declared-large": 1, "/missing": 1 })
+    assert.deepEqual({ ...counts }, { "/image": 2, "/redirect": 1, "/large": 1, "/slow": 2, "/declared-large": 1, "/missing": 1, "/cancelled": 1 })
+    assert.ok(cancelledAfterMs !== null && cancelledAfterMs < 4000,
+      "disabling previews must close the stalled transfer before its timeout: " + cancelledAfterMs)
     assert.ok(slowFinishedAfterMs >= 8000 && slowFinishedAfterMs < 11000,
       "slow transfer should close within its 10-second transport deadline: " + slowFinishedAfterMs)
   } finally {
