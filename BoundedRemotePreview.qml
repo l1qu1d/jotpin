@@ -75,22 +75,26 @@ Item {
       Process {
         running: true
         stdinEnabled: true
-        // A fixed pipeline caps bytes even when the server omits length.
-        // Send a quoted URL on stdin to keep it out of shell source and the
-        // process list. The trailer reports pipeline statuses separately
-        // from the bounded bytes. Qt decodes without another request.
-        command: ["bash", "-o", "pipefail", "-c",
-          'curl -q --silent --fail --globoff --location --max-redirs 5' +
+        // The bridge caps output even without a Content-Length header. The
+        // first stdin line is curl config; the open pipe then owns the job.
+        // If the delegate dies, EOF lets a separate watcher stop only this
+        // transfer group, even if Quickshell killed the bridge itself.
+        command: ["bash", "-c",
+          'IFS= read -r config || exit 1; set -m; ' +
+          '(curl -q --silent --fail --globoff --location --max-redirs 5' +
           ' --proto "=http,https" --proto-redir "$1" --max-time "$2"' +
-          ' --max-filesize "$3" --config - | head -c "$(($3 + 1))" | base64 -w0' +
-          ' ; printf "\\n%s %s %s\\n" "${PIPESTATUS[@]}"',
+          ' --max-filesize "$3" --config - <<< "$config"' +
+          ' | head -c "$(($3 + 1))" | base64 -w0' +
+          ' ; printf "\\n%s %s %s\\n" "${PIPESTATUS[@]}") & worker=$!; ' +
+          '(IFS= read -r ignored; kill -TERM -- "-$worker" 2>/dev/null || :)' +
+          ' <&0 >/dev/null 2>&1 & observer=$!; ' +
+          'status=0; wait "$worker" || status=$?; ' +
+          'kill "$observer" 2>/dev/null || :; wait "$observer" 2>/dev/null || :; exit "$status"',
           "jotpin-image", /^https:/i.test(remoteImage.source.toString())
             ? "=https" : "=http,https",
           String(remoteImage.timeoutSeconds), String(remoteImage.maxBytes)]
-        onStarted: {
-          write("url = " + JSON.stringify(remoteImage.source.toString()) + "\n")
-          stdinEnabled = false
-        }
+        onStarted: write("url = " + JSON.stringify(remoteImage.source.toString()) + "\n")
+
         stdout: StdioCollector {
           id: stdout
           onStreamFinished: {
