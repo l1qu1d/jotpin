@@ -81,7 +81,11 @@ from the Apps list.
 - Resize Preview images from any corner without changing their aspect ratio.
   Images stay on their own display row with their alt text beneath them, even
   when the Markdown places them beside prose. Relative image paths resolve from the active note, and failed
-  images remain visible as editable text instead of disappearing.
+  images remain visible as editable text instead of disappearing. Remote HTTP(S)
+  images load when their preview first comes into view and show a spinner while
+  loading. Viewing a remote image connects to its host, even in an imported
+  note. Switch to source mode before opening an untrusted note to avoid image
+  requests.
 - Highlight fenced code locally with 31 bundled grammars, including Dart; the
   complete canonical names and accepted aliases are listed under
   [Supported fenced-code languages](#supported-fenced-code-languages).

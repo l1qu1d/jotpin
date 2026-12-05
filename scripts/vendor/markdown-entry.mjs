@@ -315,7 +315,6 @@ function collectImageMetadata(node, result) {
         metadataEnd: metadataPosition && metadataPosition.end
           ? Number(metadataPosition.end.offset) : -1,
         width: metadata ? metadata.width : 0,
-        url: typeof child.url === "string" ? child.url : "",
         alt: typeof child.alt === "string" ? child.alt : "",
         standalone: node.type === "paragraph" && visibleChildren.length === 1
       })
@@ -329,22 +328,51 @@ function collectImageMetadata(node, result) {
   node.children = retained
 }
 
-function applyImageMetadata(node, images, state, parent) {
+// Only the sanitized HAST may supply an image source. A removed src must
+// never fall back to the original Markdown URL. Match resize metadata by the
+// source span, not ordinal: HAST may discard cells or reorder footnotes.
+function imageIdentity(node) {
+  const position = node.position || {}
+  return position.start && position.end
+    ? position.start.offset + ":" + position.end.offset : ""
+}
+
+function imageSource(value) {
+  const raw = String(value || "").trim()
+  if (!raw || /^[?#]/.test(raw) || /[\\\u0000-\u001f\u007f]/.test(raw))
+    return {url: "", kind: "blocked"}
+  if (/^(?:https?:)?\/\//i.test(raw)) {
+    const authority = /^(?:https?:)?\/\/([^/?#\s]+)(?:[/?#]|$)/i.exec(raw)
+    if (authority && !authority[1].includes("@"))
+      return {url: raw.startsWith("//") ? "https:" + raw : raw, kind: "remote"}
+    return {url: "", kind: "blocked"}
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw))
+    return {url: "", kind: "blocked"}
+  return {url: raw, kind: "local"}
+}
+
+function applyImageMetadata(node, metadata, images, parent) {
   if (!node || typeof node !== "object") return
   if (node.type === "element" && node.tagName === "img") {
-    const index = state.index++
-    const image = index < images.length ? images[index] : null
-    if (image) {
-      image.standalone = Boolean(parent && parent.tagName === "p" && parent.children.length === 1)
-      const properties = {...(node.properties || {})}
-      image.url = String(properties.src || image.url || "")
-      image.alt = String(properties.alt || image.alt || "")
-      if (Number(image.width) > 0) properties.width = Number(image.width)
-      node.properties = properties
+    const properties = {...(node.properties || {})}
+    const image = {
+      ...(metadata.get(imageIdentity(node)) || {}),
+      ...imageSource(properties.src),
+      alt: String(properties.alt || ""),
+      title: String(properties.title || ""),
+      standalone: Boolean(parent && parent.tagName === "p" && parent.children.length === 1)
     }
+    // Remote rendering and measurement belong to one viewport-admitted QML
+    // Image. Never give the native rich-text renderer a remote URL.
+    if (image.kind === "local") properties.src = image.url
+    else delete properties.src
+    if (Number(image.width) > 0) properties.width = Number(image.width)
+    node.properties = properties
+    images.push(image)
   }
   for (const child of Array.isArray(node.children) ? node.children : [])
-    applyImageMetadata(child, images, state, node)
+    applyImageMetadata(child, metadata, images, node)
 }
 
 function codeSourceMetadata(node, source, language) {
@@ -727,8 +755,8 @@ export function render(sourceValue) {
   })
   const lineStarts = lineStartsForSource(source)
   prepareEditableMarkers(mdast, source, lineStarts)
-  const images = []
-  collectImageMetadata(mdast, images)
+  const sourceImages = []
+  collectImageMetadata(mdast, sourceImages)
   preserveRawHtmlAsText(mdast)
   // Raw HTML from notes is intentionally not passed through. The established
   // mdast-to-hast conversion creates a structural tree, then the standard
@@ -736,7 +764,9 @@ export function render(sourceValue) {
   const safeHast = injectBlankRows(
     sanitize(toHast(mdast), defaultSchema), source)
   separateParagraphImages(safeHast)
-  applyImageMetadata(safeHast, images, {index: 0})
+  const images = []
+  applyImageMetadata(safeHast, new Map(sourceImages.map(image =>
+    [image.sourceStart + ":" + image.sourceEnd, image])), images)
   preserveSourceLineBreaks(safeHast)
   decorateStandaloneImages(safeHast)
   const qt = qtHtmlTree(safeHast, source)
