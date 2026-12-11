@@ -57,7 +57,9 @@ requires a Git-based installation.
   current `hyprctl configerrors`, and entries in the deployment backup directory.
   Diagnose pre-existing config errors before shutdown; report unrelated errors
   instead of expanding into unrequested config repairs. Serialize deployment
-  with other tasks.
+  with other tasks. Use `quickshell list --all` to identify other active
+  configurations, including instances launched as `qs`. Preserve them unless
+  the owner has authorized a brief stop and restoration.
 - Optional Hyprland, menu, desktop-entry, and keybinding integration requires
   explicit task authorization. Existing authorization in the conversation
   counts; do not ask again. Generic plugin edits do not authorize integration.
@@ -70,7 +72,10 @@ requires a Git-based installation.
 1. Confirm the preflight and final headless validation above are complete.
 2. Announce the brief shell stop/restart for a user-requested implementation.
 3. Stop the shell with
-   `timeout 5 quickshell kill -p /usr/share/omarchy/shell --any-display`.
+   `timeout 10 quickshell kill -p /usr/share/omarchy/shell --any-display`.
+   Allow the process to finish shutting down. Confirm the shell no longer
+   answers `omarchy-shell shell ping` and its Quickshell process has exited
+   before starting the installer.
 4. Deploy with `JOTPIN_ALLOW_DEPLOY=1 bash install_safe.sh`. Add
    `JOTPIN_ALLOW_CONFIG_CHANGES=1` only when the user has explicitly consented
    to installing or updating the optional Hyprland, menu, and keybinding

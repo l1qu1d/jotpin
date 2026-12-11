@@ -15,19 +15,9 @@ QtObject {
     ? String(root.manifest.id) : root.fallbackPluginId
   readonly property string barPosition: root.shell && root.shell.barConfig
     ? String(root.shell.barConfig.position || "top") : "top"
-  readonly property var idleService: root.shell &&
-    typeof root.shell.firstPartyServiceFor === "function"
-    ? root.shell.firstPartyServiceFor("omarchy.idle") : null
-  readonly property var lockService: root.shell &&
-    typeof root.shell.firstPartyServiceFor === "function"
-    ? root.shell.firstPartyServiceFor("omarchy.lock") : null
+  // Older panel facades omit sessionLocked. The compositor owns lock enforcement.
   readonly property bool screensaverActive:
-    Boolean(root.idleService &&
-      (root.idleService.idledThisCycle ||
-        root.idleService.screensaverStartedThisCycle ||
-        Number(root.idleService.screensaverWindowCount) > 0)) ||
-    Boolean(root.lockService && root.lockService.locked) ||
-    Boolean(root.lockService && root.lockService.lockRequested)
+    Boolean(root.shell && root.shell.sessionLocked === true)
   readonly property int liveBarSize: root.shell && root.shell.bar
     ? (root.shell.bar.barHidden
         ? 0 : Math.max(0, Number(root.shell.bar.barSize) || 0))

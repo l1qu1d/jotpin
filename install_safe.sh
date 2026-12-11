@@ -167,11 +167,12 @@ command -v pgrep >/dev/null 2>&1 || \
 if omarchy-shell shell ping >/dev/null 2>&1; then
   fail 'omarchy-shell is running; deploy only while the shell is stopped'
 fi
-if pgrep -x quickshell >/dev/null 2>&1 || pgrep -x omarchy-shell >/dev/null 2>&1; then
+if pgrep -x quickshell >/dev/null || pgrep -x qs >/dev/null ||
+    pgrep -x omarchy-shell >/dev/null; then
   fail 'a Quickshell process is running; deploy only while Quickshell is stopped'
 fi
 
-for file in manifest.json EditorModel.js HtmlEntities.js SpellcheckModel.js \
+for file in manifest.json EditorModel.js SpellcheckModel.js \
     SyntaxHighlight.js JotPin.qml JotPinButton.qml HostIntegration.qml \
     NativeMarkdownDisplay.qml BoundedRemotePreview.qml README.md PORTING.md LICENSE \
     THIRD_PARTY_NOTICES.md welcome.md assets/jotpin-icon.png hypr/jotpin.lua \
@@ -180,10 +181,10 @@ for file in manifest.json EditorModel.js HtmlEntities.js SpellcheckModel.js \
     syntax/HighlightWorker.js \
     vendor/VERSIONS.json vendor/licenses/nspell-MIT.txt \
     vendor/licenses/is-buffer-MIT.txt \
-    vendor/licenses/dictionary-en-MIT-BSD.txt \
+    vendor/licenses/esdb-en-US.txt \
     vendor/licenses/highlight.js-BSD-3-Clause.txt \
-    vendor/licenses/highlightjs-gdscript-MIT.txt \
-    vendor/licenses/micromark-mdast-MIT.txt; do
+    vendor/licenses/highlightjs-gdscript.txt \
+    vendor/licenses/markdown-dependencies.txt; do
   [[ -f "$ROOT_DIR/$file" ]] || fail "source file is missing: $file"
 done
 
@@ -264,7 +265,6 @@ mkdir -m 700 -p -- "$INSTALL_DIR/vendor/licenses"
 cp -- \
   "$ROOT_DIR/manifest.json" \
   "$ROOT_DIR/EditorModel.js" \
-  "$ROOT_DIR/HtmlEntities.js" \
   "$ROOT_DIR/SpellcheckModel.js" \
   "$ROOT_DIR/SyntaxHighlight.js" \
   "$ROOT_DIR/JotPin.qml" \

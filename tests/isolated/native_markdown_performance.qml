@@ -242,9 +242,20 @@ ShellRoot {
     check(elapsed <= spec.selectAllBudgetMs,
       spec.name + " Ctrl+A geometry took " + elapsed +
         " ms; ceiling " + spec.selectAllBudgetMs + " ms")
-    return {elapsedMs: elapsed, sourceCharacters: activeSource.length,
+    var result = {elapsedMs: elapsed, sourceCharacters: activeSource.length,
       geometrySourceCharacters: scanned,
       visibleRectangleCount: display.selectionRects.length}
+    activeSelectionStart = activeCursorPosition
+    activeSelectionEnd = activeCursorPosition
+    // The optimistic edit path invalidates the reverse map. A collapsed
+    // selection should clear the old native highlight without requiring it.
+    display.documentToSource = []
+    display.rebuildSelectionRects()
+    check(!display.nativeSelectAllActive && display.selectionRects.length === 0,
+      spec.name + " collapsing Ctrl+A left selection highlighting enabled")
+    check(display.documentToSource.length === 0,
+      spec.name + " a collapsed selection eagerly rebuilt the reverse map")
+    return result
   }
 
   function finishWorkload() {

@@ -70,6 +70,7 @@ ShellRoot {
   property string spellcheckOnColor: ""
   property real viewToggleCaretViewportY: -1
   property real secondLiveAlignedScroll: -1
+  property real secondRawScroll: Number(Quickshell.env("JOTPIN_TEST_RAW_SCROLL") || -1)
   property bool startupNoteLoadWasGated: false
 
   function fail(message) {
@@ -131,6 +132,22 @@ ShellRoot {
     return Math.abs(Number(actual) - Number(expected)) <= 2
   }
 
+  function positionCaretInViewport(offset) {
+    // Tabs, text scale and the onboarding prompt all affect the viewport.
+    // Put the caret on screen before testing its position across view changes.
+    var pad = test.pad()
+    var state = JSON.parse(pad.caretState())
+    var y = pad.rawMode ? state.nativeCursorY : state.renderedCursorY
+    if (y < 0) return -1
+    var target = y - offset
+    var actual = pad.setEditorScrollForTests(target)
+    if (target <= 0 || !test.closeEnough(actual, target)) {
+      test.fail("could not position the caret at viewport offset " + offset)
+      return -1
+    }
+    return actual
+  }
+
   function currentCaretViewportY() {
     var caret = JSON.parse(test.pad().caretState())
     var view = JSON.parse(test.pad().editorTabStateForTests(
@@ -188,10 +205,21 @@ ShellRoot {
 
   QtObject {
     id: fakeShell
+    property bool sessionLocked: false
     property var barConfig: ({ position: "top" })
     property var bar: null
-    function firstPartyServiceFor(pluginId) { return null }
+    property int serviceLookupCount: 0
+    function firstPartyServiceFor(pluginId) {
+      fakeShell.serviceLookupCount++
+      return null
+    }
     function hide(pluginId) {}
+  }
+
+  QtObject {
+    id: legacyShell
+    property var barConfig: ({ position: "top" })
+    property var bar: null
   }
 
   QtObject {
@@ -397,6 +425,27 @@ ShellRoot {
             return
           }
           test.pass("injected host controls identity, bar inset, security state, and hide")
+
+          pad.hostIntegration = null
+          pad.open(JSON.stringify({ mode: "center", path: test.notePath }))
+          if (pad.pluginId() !== "dev.jotpin" || pad.screensaverActive ||
+              pad.visibleNativeWindow !== "window")
+            return test.fail("the built-in adapter did not show the unlocked panel")
+          fakeShell.sessionLocked = true
+          if (!pad.screensaverActive || pad.visibleNativeWindow !== "" || !pad.opened)
+            return test.fail("locking did not hide the panel while keeping the note open")
+          fakeShell.sessionLocked = false
+          if (pad.screensaverActive || pad.visibleNativeWindow !== "window")
+            return test.fail("unlocking did not restore the open panel")
+          test.pass("the built-in adapter hides and restores the open panel when sessionLocked changes")
+
+          fakeShell.sessionLocked = true
+          pad.shell = legacyShell
+          if (pad.screensaverActive || pad.visibleNativeWindow !== "window")
+            return test.fail("a shell without sessionLocked did not retain panel visibility")
+          if (fakeShell.serviceLookupCount !== 0)
+            return test.fail("the built-in adapter queried restricted Omarchy services")
+          test.pass("a shell without sessionLocked keeps the panel available without restricted service lookups")
           test.finish()
           return
         }
@@ -3043,11 +3092,7 @@ ShellRoot {
         }
         test.pass("a delayed pre-save read cannot replace saved tab source or undo")
         pad.selectEditorRange(500, 512)
-        var secondScroll = pad.setEditorScrollForTests(180)
-        if (!test.closeEnough(secondScroll, 180)) {
-          test.fail("second tab could not establish its Live scroll position")
-          return
-        }
+        if (test.positionCaretInViewport(48) < 0) return
         test.viewToggleCaretViewportY = test.currentCaretViewportY()
         if (!isFinite(test.viewToggleCaretViewportY)) return
         pad.toggleRaw()
@@ -3061,14 +3106,13 @@ ShellRoot {
         if (!test.closeEnough(test.currentCaretViewportY(),
             test.viewToggleCaretViewportY)) {
           test.fail("Preview to Raw did not preserve the caret viewport position: " +
-            JSON.stringify(rawAligned))
+            JSON.stringify({expected: test.viewToggleCaretViewportY, actual: test.currentCaretViewportY(),
+              state: rawAligned, caret: JSON.parse(pad.caretState())}))
           return
         }
-        var rawScroll = pad.setEditorScrollForTests(260)
-        if (!test.closeEnough(rawScroll, 260)) {
-          test.fail("second tab could not establish its Raw scroll position")
-          return
-        }
+        test.secondRawScroll = test.positionCaretInViewport(80)
+        if (test.secondRawScroll < 0) return
+        console.log("PERSIST_RAW_SCROLL: " + test.secondRawScroll)
         test.viewToggleCaretViewportY = test.currentCaretViewportY()
         pad.toggleRaw()
         test.enterPhase(204)
@@ -3081,7 +3125,7 @@ ShellRoot {
         var secondLive = JSON.parse(pad.editorTabStateForTests(pad.notePath))
         if (!test.closeEnough(test.currentCaretViewportY(),
               test.viewToggleCaretViewportY) ||
-            !test.closeEnough(secondLive.rawScrollY, 260)) {
+            !test.closeEnough(secondLive.rawScrollY, test.secondRawScroll)) {
           test.fail("Raw to Preview did not preserve the caret viewport position: " +
             JSON.stringify(secondLive))
           return
@@ -3148,7 +3192,7 @@ ShellRoot {
             secondRestored.selectionEnd !== 512 ||
             !test.closeEnough(secondRestored.contentY,
               test.secondLiveAlignedScroll) ||
-            !test.closeEnough(secondRestored.rawScrollY, 260) ||
+            !test.closeEnough(secondRestored.rawScrollY, test.secondRawScroll) ||
             !secondRestored.canUndo ||
             secondProjection.documentPlainText.indexOf(
               "B editor-state line 0") < 0 ||
@@ -3211,7 +3255,7 @@ ShellRoot {
             restoredSecond.selectionEnd !== 512 ||
             !test.closeEnough(restoredSecond.contentY,
               restoredSecond.liveScrollY) ||
-            !test.closeEnough(restoredSecond.rawScrollY, 260) ||
+            !test.closeEnough(restoredSecond.rawScrollY, test.secondRawScroll) ||
             !restoredSecond.canUndo || !pad.undoEditorForTests() ||
             String(pad.markdownSource || "") !== "base\n" ||
             !pad.redoEditorForTests() ||
@@ -3226,7 +3270,7 @@ ShellRoot {
 
       if (test.phase === 2102 && test.mode === "tab-state-restore") {
         pad.selectEditorRange(500, 512)
-        pad.setEditorScrollForTests(180)
+        if (test.positionCaretInViewport(48) < 0) return
         test.viewToggleCaretViewportY = test.currentCaretViewportY()
         if (!isFinite(test.viewToggleCaretViewportY)) return
         pad.toggleRaw()

@@ -10,11 +10,14 @@ Use short branches and pull requests for changes. CI runs on pushes to `main`,
 pull requests, and manual dispatch, with read-only repository permissions and
 no persisted checkout credentials. It never runs the desktop-interactive suite.
 
-- **Model tests** run portable JavaScript tests on Ubuntu with Node 24.
+- **Model tests** run portable JavaScript tests on Ubuntu with Node 26 LTS.
+- **Reproduce bundled workers and notices** rebuilds the shipped language tools
+  and checks the results against the repository.
 - **Full headless suite** runs the existing production runner in an isolated
   Arch container as an unprivileged user so file-permission regressions are
-  exercised correctly. Omarchy's source revision is pinned in the workflow; its
-  install scripts and desktop shell are never started. Arch packages follow
+  exercised correctly. The workflow pins Omarchy's source revision and the
+  SHA-256 of its Quickshell package, which supplies the Hyprland QML type
+  information used by the linter. Other Arch packages follow
   the current repository, so this also detects dependency compatibility drift.
 
 The headless runner also checks the local package against the current
@@ -39,7 +42,7 @@ setup-named raster assets, which require separate upstream probing; JotPin ships
 none. Ordinary preview images are outside the normal text scan. This packaging
 check does not replace the marketplace security baseline.
 
-Once both jobs are green, require these checks in the `main` branch rules and
+Once all jobs are green, require these checks in the `main` branch rules and
 block force pushes and deletion. A solo maintainer need not require another
 human's approval. Verify that the rules are enabled and enforced for the
 repository on its current GitHub plan.
@@ -74,11 +77,13 @@ Dependabot checks GitHub Actions and `scripts/vendor` weekly, grouping routine
 updates. Security alerts and automated security fixes are separate repository
 settings. The lockfile records build dependencies; users run committed workers.
 
-For vendor updates, review upstream changes, update any explicit version values
-in the generation scripts, and rebuild from the pinned dependencies:
+Use Node 26.14.0 for reproducible bundles. Its Unicode tables supply the
+Markdown punctuation ranges. The build also uses `unzip` to extract the
+verified upstream dictionary archive. These tools are only needed by maintainers.
+For vendor updates, review upstream changes and rebuild from the pinned dependencies:
 
 ```bash
-npm ci --prefix scripts/vendor
+npm ci --ignore-scripts --prefix scripts/vendor
 node scripts/build_vendor_bundles.mjs
 node scripts/build_markdown_bundle.mjs
 bash tests/run.sh headless
@@ -87,8 +92,14 @@ bash tests/run.sh headless
 Commit the regenerated workers, accurate `vendor/VERSIONS.json`, and any changed
 licenses/notices with the dependency update. Review `THIRD_PARTY_NOTICES.md` for
 version and attribution changes. Never merge a lockfile-only update as though
-it patched the runtime worker. CI tests the shipped workers; it does not yet
-prove that all bundles reproduce byte-for-byte from the lockfile.
+it patched the runtime worker. CI rebuilds the committed workers from pinned inputs and checks for drift
+in shipped code, dictionaries, versions, and notices. The bundler records
+versions and license text from the packages that contribute to the generated
+workers.
+
+When updating `micromark-util-edit-map`, check whether the new version
+still copies the unchanged event prefix. The Markdown bundler checks the
+pinned version and source pattern before it removes that copy.
 
 ## CodeRabbit
 

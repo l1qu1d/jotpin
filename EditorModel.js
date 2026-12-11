@@ -559,6 +559,12 @@ function tableRegions(sourceValue) {
 function tableRegionForPosition(sourceValue, value) {
   var source = sourceText(sourceValue)
   var position = clampPosition(source, value)
+  // A table needs a pipe in its header and cannot extend across a blank
+  // line. Single-column body rows can contain plain text without any pipe.
+  var lineEnd = source.indexOf("\n", position)
+  var lastPipe = source.lastIndexOf("|", lineEnd < 0 ? source.length : lineEnd)
+  if (lastPipe < 0 || (lastPipe < position &&
+      /\n[^\S\n]*\n/.test(source.slice(lastPipe, position)))) return null
   var regions = tableRegions(source)
   return tableRegionForPositionInRegions(regions, position)
 }
@@ -583,7 +589,7 @@ function sameTableRegion(first, second) {
 function tableCellContext(sourceValue, value, preferPrevious) {
   var source = sourceText(sourceValue)
   var position = clampPosition(source, value)
-  var region = tableRegionForPositionInRegions(tableRegions(source), position)
+  var region = tableRegionForPosition(source, position)
   return tableCellContextInRegion(region, position, preferPrevious)
 }
 
@@ -919,8 +925,7 @@ function tableToolbarState(sourceValue, value, rawMode) {
   var source = sourceText(sourceValue)
   if (rawMode) return {active: false}
   var cursor = clampPosition(source, value)
-  var context = tableCellContext(source, cursor, true) ||
-    tableCellContext(source, cursor, false)
+  var context = tableCellContext(source, cursor, true)
   if (!context) return {active: false}
   // Rendered cell padding and hidden internal delimiters are still visibly
   // inside the table. Keep the helper active there and associate them with the

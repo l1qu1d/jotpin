@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       - run: |
@@ -31,6 +31,31 @@ jobs:
           node tests/qt_contract_gate.test.cjs
           node tests/native_report_gate.test.cjs
 
+  vendor:
+    name: Reproduce bundled workers and notices
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Node's Unicode tables supply the Markdown punctuation ranges.
+          node-version: '26.14.0'
+      - name: Rebuild from pinned inputs
+        run: |
+          npm ci --ignore-scripts --prefix scripts/vendor
+          node scripts/build_vendor_bundles.mjs
+          node scripts/build_markdown_bundle.mjs
+      - name: Compare against checked-in files
+        run: |
+          changes="$(git status --porcelain --untracked-files=all -- markdown spellcheck syntax vendor)"
+          if [[ -n "$changes" ]]; then
+            printf 'Generated files differ from the checkout:\n%s\n' "$changes" >&2
+            exit 1
+          fi
+
   headless:
     name: Full headless suite
     runs-on: ubuntu-latest
@@ -38,11 +63,18 @@ jobs:
     container: archlinux:base
     env:
       OMARCHY_PATH: /usr/share/omarchy
-      OMARCHY_CI_COMMIT: ac2690cd7be4f47e4a255f5e2e78d904d436b068 # v4.5.0
+      OMARCHY_CI_COMMIT: 9cf54d3968224fa84cb3e8e8c326b62a0f6f4a6c # v4.6.1
+      OMARCHY_QUICKSHELL_PACKAGE: quickshell-0.3.2.r7.g2b4501a-15-x86_64.pkg.tar.zst
+      OMARCHY_QUICKSHELL_SHA256: 4230a700b2cf968a62f3082443b8164d2c23bde8827644740a1016e54dc2f844
     steps:
       - name: Install isolated test dependencies
         run: |
-          pacman -Syu --noconfirm --needed git nodejs jq ripgrep lua perl md4c quickshell qt6-tools ttf-dejavu ttf-jetbrains-mono-nerd noto-fonts fontconfig procps-ng which diffutils
+          pacman -Syu --noconfirm --needed git nodejs jq ripgrep lua perl md4c qt6-tools ttf-dejavu ttf-jetbrains-mono-nerd noto-fonts fontconfig procps-ng which diffutils
+          # Omarchy ships Hyprland QML type information with its Quickshell build.
+          cd /tmp
+          curl --fail --silent --show-error --location --remote-name "https://pkgs.omarchy.org/stable/x86_64/$OMARCHY_QUICKSHELL_PACKAGE"
+          printf '%s  %s\n' "$OMARCHY_QUICKSHELL_SHA256" "$OMARCHY_QUICKSHELL_PACKAGE" | sha256sum --check -
+          pacman -U --noconfirm "$OMARCHY_QUICKSHELL_PACKAGE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

@@ -105,18 +105,16 @@ ShellRoot {
       if (test.phase === 0 && pad.startupContentRevealed && r.initialLayoutReady) {
         if (r.images.length !== 3) return
         test.note = String(pad.markdownSource)
-        var legacy = test.mode === "legacy"
         var restored = test.mode === "restoredOff" || test.mode === "restoredOn"
-        if (legacy || restored) {
-          if (test.sawBanner || !pad.remoteImageOnboardingSeen ||
+        if (restored) {
+          if (test.sawBanner || pad.remoteImageChoice === null ||
               (pad.showRemoteImages !== (test.mode !== "restoredOff")))
             return test.fail("legacy or restored profile wrongly prompted or lost preference")
-          if (legacy && pad.fileTabRows !== 4) return test.fail("legacy setting lost")
           test.next(pad.showRemoteImages ? 2 : 3)
           return
         }
-        if (!banner.visible || pad.remoteImageOnboardingSeen ||
-            !pad.showRemoteImages || !viewport.enabled || test.starts !== 0)
+        if (!banner.visible || pad.remoteImageChoice !== null || pad.showRemoteImages ||
+            !viewport.enabled || test.starts !== 0 || finder.findChild(pad, "remoteImagePromptDismiss"))
           return test.fail("fresh prompt blocked editor, was absent, or dispatched a request")
         if (test.mode === "keep") {
           test.note += "\nVisible edits before a choice."
@@ -132,12 +130,15 @@ ShellRoot {
         if (test.mode === "turnOff") {
           test.button("remoteImagePromptTurnOff")
           test.next(3)
-        } else if (test.mode === "close") {
-          pad.dismiss()
+        } else if (test.mode === "close" || test.mode === "hostClose") {
+          if (test.mode === "close") pad.dismiss()
+          else pad.close()
+          if (pad.remoteImageChoice !== null || test.starts !== 0)
+            return test.fail("closing recorded a choice or started a transfer")
           pad.open(JSON.stringify({mode: "center", path: Quickshell.env("JOTPIN_TEST_NOTE")}))
-          test.next(2)
+          test.next(8)
         } else {
-          test.button(test.mode === "dismiss" ? "remoteImagePromptDismiss" : "remoteImagePromptKeepOn")
+          test.button("remoteImagePromptAllow")
           test.next(2)
         }
       } else if (test.phase === 2 && r.initialLayoutReady && r.images.length === 3) {
@@ -148,8 +149,8 @@ ShellRoot {
             loadingRemote.status !== Image.Loading ||
             r.imageLoadStateAt(1) !== "ready" || r.imageLoadStateAt(2) !== "ready") return
         if (test.starts !== 2 || !pad.showRemoteImages || banner.visible ||
-            !pad.remoteImageOnboardingSeen || String(pad.markdownSource) !== test.note)
-          return test.fail("keep, dismiss or restored ON failed or dispatched duplicate requests")
+            pad.remoteImageChoice === null || String(pad.markdownSource) !== test.note)
+          return test.fail("explicit or restored ON failed or dispatched duplicate requests")
         if (test.mode !== "switch")
           return test.finish(pad, "previews on without a repeated prompt and note preserved")
         test.localDimensions = JSON.stringify(r.effectiveImageSize(2))
@@ -157,10 +158,14 @@ ShellRoot {
         test.next(4)
       } else if (test.phase === 3 && r.initialLayoutReady && r.images.length === 3 && elapsed >= 150) {
         if (test.starts !== 0 || banner.visible || pad.showRemoteImages ||
-            !pad.remoteImageOnboardingSeen || r.imageLoadStateAt(2) !== "ready" ||
+            pad.remoteImageChoice === null || r.imageLoadStateAt(2) !== "ready" ||
             r.documentPlainText.indexOf("Remote image hidden.") < 0)
           return test.fail("OFF loaded remote images, hid local image, or did not offer a fallback")
         test.finish(pad, "OFF hides remote previews and preserves local images")
+      } else if (test.phase === 8 && pad.startupContentRevealed && elapsed >= 150) {
+        if (!banner.visible || pad.remoteImageChoice !== null || test.starts !== 0)
+          return test.fail("reopening after close did not wait for a choice")
+        test.finish(pad, "reopening keeps the prompt and starts no remote requests")
       } else if (test.phase === 4 && elapsed >= 100) {
         var off = finder.findChild(pad, "remoteImagesSwitch")
         if (!off || !off.visible || !off.checked) return test.fail("missing ON Settings switch")

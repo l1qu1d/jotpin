@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import Quickshell
@@ -249,9 +251,8 @@ Item {
     stateDirectory + "/settings.json"
   readonly property string editorStatesPath:
     stateDirectory + "/editor-states.json"
-  // Version 10 enables spellcheck once for existing profiles while retaining
-  // any choice made after migration. Version 9 migrated note navigation.
-  readonly property int presentationSettingsVersion: 10
+  // Version 11 distinguishes an explicit remote-image choice from the old default.
+  readonly property int presentationSettingsVersion: 11
   readonly property string recoveryDirectory:
     stateDirectory + "/recovery"
   property string notePath: defaultNotePath
@@ -273,9 +274,8 @@ Item {
   readonly property int maximumFileTabRows: 5
   property bool shortcutHelpOpen: false
   property bool settingsOpen: false
-  property bool showRemoteImages: true
-  property bool remoteImageOnboardingSeen: false
-  property bool remoteImagePromptWasShown: false
+  property var remoteImageChoice: null
+  readonly property bool showRemoteImages: remoteImageChoice === true
   property string settingsDefaultNotesDirectory: ""
   property string settingsMessage: ""
   property bool settingsDirectoryChangeInFlight: false
@@ -607,9 +607,9 @@ Item {
       "command": "Meta",
       "cmd": "Meta"
     })
-    for (var index = 0; index < parts.length; index++) {
-      var modifierName = String(parts[index] || "").trim().toLowerCase()
-      var modifier = modifierAliases[modifierName]
+    for (let index = 0; index < parts.length; index++) {
+      const modifierName = String(parts[index] || "").trim().toLowerCase()
+      const modifier = modifierAliases[modifierName]
       if (!modifier || seenModifiers[modifier]) return ""
       seenModifiers[modifier] = true
       modifiers.push(modifier)
@@ -640,7 +640,7 @@ Item {
 
     var modifierOrder = ["Ctrl", "Alt", "Shift", "Meta"]
     var orderedModifiers = []
-    for (var orderIndex = 0; orderIndex < modifierOrder.length; orderIndex++) {
+    for (let orderIndex = 0; orderIndex < modifierOrder.length; orderIndex++) {
       if (seenModifiers[modifierOrder[orderIndex]])
         orderedModifiers.push(modifierOrder[orderIndex])
     }
@@ -749,7 +749,7 @@ Item {
   function shortcutIsAvailable(id, value) {
     if (root.fixedShortcutValues.indexOf(value) >= 0) return false
     var ids = root.shortcutIds()
-    for (var index = 0; index < ids.length; index++) {
+    for (let index = 0; index < ids.length; index++) {
       if (ids[index] !== id && root.shortcutValue(ids[index]) === value)
         return false
     }
@@ -771,7 +771,7 @@ Item {
 
     root.assignShortcutValue(shortcutId, next)
     if (!root.presentationSettingsLoaded) {
-      var pending = root.pendingShortcuts
+      const pending = root.pendingShortcuts
       pending[shortcutId] = next
       root.pendingShortcuts = pending
     }
@@ -786,7 +786,7 @@ Item {
 
   function resetShortcuts() {
     var ids = root.shortcutIds()
-    for (var index = 0; index < ids.length; index++)
+    for (let index = 0; index < ids.length; index++)
       root.assignShortcutValue(ids[index], root.defaultShortcutValue(ids[index]))
     root.shortcutRevision++
     root.pendingShortcuts = ({})
@@ -798,28 +798,28 @@ Item {
     if (!stored || typeof stored !== "object") return
     var ids = root.shortcutIds()
     var candidate = ({})
-    for (var index = 0; index < ids.length; index++) {
-      var id = ids[index]
+    for (let index = 0; index < ids.length; index++) {
+      const id = ids[index]
       candidate[id] = root.shortcutValue(id)
     }
 
-    for (var storedIndex = 0; storedIndex < ids.length; storedIndex++) {
-      var storedId = ids[storedIndex]
-      var next = root.normalizedShortcut(stored[storedId])
+    for (let storedIndex = 0; storedIndex < ids.length; storedIndex++) {
+      const storedId = ids[storedIndex]
+      const next = root.normalizedShortcut(stored[storedId])
       if (next === "") continue
       if (root.fixedShortcutValues.indexOf(next) >= 0) continue
-      var conflict = false
+      let conflict = false
       // Do not let an older customized command take a default now assigned
       // to another command. Otherwise an upgrade can create two active
       // Shortcuts even though the settings UI rejects the same collision.
-      for (var defaultIndex = 0; defaultIndex < ids.length; defaultIndex++) {
+      for (let defaultIndex = 0; defaultIndex < ids.length; defaultIndex++) {
         if (ids[defaultIndex] !== storedId &&
             root.defaultShortcutValue(ids[defaultIndex]) === next) {
           conflict = true
           break
         }
       }
-      for (var candidateIndex = 0; candidateIndex < storedIndex;
+      for (let candidateIndex = 0; candidateIndex < storedIndex;
            candidateIndex++) {
         if (candidate[ids[candidateIndex]] === next) {
           conflict = true
@@ -829,7 +829,7 @@ Item {
       if (!conflict) candidate[storedId] = next
     }
 
-    for (var assignIndex = 0; assignIndex < ids.length; assignIndex++)
+    for (let assignIndex = 0; assignIndex < ids.length; assignIndex++)
       root.assignShortcutValue(ids[assignIndex], candidate[ids[assignIndex]])
   }
 
@@ -837,7 +837,7 @@ Item {
     if (!stored || typeof stored !== "object") return stored
     var migrated = ({})
     var storedIds = Object.keys(stored)
-    for (var index = 0; index < storedIds.length; index++)
+    for (let index = 0; index < storedIds.length; index++)
       migrated[storedIds[index]] = stored[storedIds[index]]
 
     var version = Number(storedVersion)
@@ -942,8 +942,7 @@ Item {
 
   function setShowRemoteImages(enabled) {
     if (!root.presentationSettingsLoaded) return false
-    root.showRemoteImages = Boolean(enabled)
-    root.remoteImageOnboardingSeen = true
+    root.remoteImageChoice = Boolean(enabled)
     root.schedulePersistedSettingsSave()
     return true
   }
@@ -1016,8 +1015,8 @@ Item {
 
   function persistedOpenFilePaths() {
     var paths = []
-    for (var index = 0; index < root.openFiles.length; index++) {
-      var path = root.normalizedFilePath(root.openFiles[index].path)
+    for (let index = 0; index < root.openFiles.length; index++) {
+      const path = root.normalizedFilePath(root.openFiles[index].path)
       if (path !== "" && paths.indexOf(path) < 0) paths.push(path)
     }
 
@@ -1084,15 +1083,15 @@ Item {
       return String(transaction.removed || "").length +
         String(transaction.inserted || "").length
     }
-    for (var pastIndex = 0; pastIndex < past.length; pastIndex++)
+    for (let pastIndex = 0; pastIndex < past.length; pastIndex++)
       bytes += transactionBytes(past[pastIndex])
-    for (var futureIndex = 0; futureIndex < future.length; futureIndex++)
+    for (let futureIndex = 0; futureIndex < future.length; futureIndex++)
       bytes += transactionBytes(future[futureIndex])
 
     while (past.length + future.length >
         root.editorHistoryMaxTransactions ||
         bytes > root.editorHistoryMaxTextBytes) {
-      var removed = past.length > 0 ? past.shift() : future.pop()
+      const removed = past.length > 0 ? past.shift() : future.pop()
       if (!removed) break
       bytes -= transactionBytes(removed)
     }
@@ -1102,8 +1101,8 @@ Item {
   function sanitizedEditorHistory(value) {
     var next = []
     if (!Array.isArray(value)) return next
-    for (var index = 0; index < value.length; index++) {
-      var transaction = root.sanitizedEditorHistoryTransaction(value[index])
+    for (let index = 0; index < value.length; index++) {
+      const transaction = root.sanitizedEditorHistoryTransaction(value[index])
       if (transaction) next.push(transaction)
     }
     return next
@@ -1225,7 +1224,7 @@ Item {
     var state = root.fileEditorStateForPath(path)
     var past = state.past.slice()
     if (allowCoalescing === true && past.length > 0) {
-      var merged = EditorModel.coalesceEditTransactions(
+      const merged = EditorModel.coalesceEditTransactions(
         past[past.length - 1], transaction, 750)
       if (merged) past[past.length - 1] = merged
       else past.push(transaction)
@@ -1332,12 +1331,12 @@ Item {
     var end = Math.max(0, Math.min(
       Number(state.selectionEnd) || 0, length))
     if (start > end) {
-      var swap = start
+      const swap = start
       start = end
       end = swap
     }
     if (start !== end) {
-      var anchor = cursor === start ? end : start
+      const anchor = cursor === start ? end : start
       if (cursor !== start && cursor !== end) cursor = end
       editor.select(anchor, cursor)
     } else editor.cursorPosition = cursor
@@ -1409,8 +1408,8 @@ Item {
   function persistedFileEditorStates() {
     var files = []
     var paths = root.persistedOpenFilePaths()
-    for (var index = 0; index < paths.length; index++) {
-      var state = root.fileEditorStateForPath(paths[index])
+    for (let index = 0; index < paths.length; index++) {
+      const state = root.fileEditorStateForPath(paths[index])
       files.push(state)
     }
     return files
@@ -1421,10 +1420,10 @@ Item {
     var states = ({})
     root.editorStatesHydrating = true
     try {
-      var parsed = JSON.parse(String(rawValue || ""))
-      var files = parsed && Array.isArray(parsed.files) ? parsed.files : []
-      for (var index = 0; index < files.length; index++) {
-        var path = root.normalizedFilePath(files[index].path)
+      const parsed = JSON.parse(String(rawValue || ""))
+      const files = parsed && Array.isArray(parsed.files) ? parsed.files : []
+      for (let index = 0; index < files.length; index++) {
+        const path = root.normalizedFilePath(files[index].path)
         if (path === "" || states[path] !== undefined) continue
         states[path] = root.normalizedFileEditorState(path, files[index])
       }
@@ -1472,12 +1471,12 @@ Item {
   function recentFilePathsFromValue(value) {
     var paths = []
     if (!Array.isArray(value)) return paths
-    for (var index = 0; index < value.length; index++) {
-      var item = value[index]
-      var rawPath = typeof item === "string"
+    for (let index = 0; index < value.length; index++) {
+      const item = value[index]
+      const rawPath = typeof item === "string"
         ? item
         : (item && typeof item.path === "string" ? item.path : "")
-      var path = root.normalizedFilePath(rawPath)
+      const path = root.normalizedFilePath(rawPath)
       if (path !== "" && paths.indexOf(path) < 0) paths.push(path)
       if (paths.length >= root.recentFilesLimit) break
     }
@@ -1487,9 +1486,9 @@ Item {
   function mergedRecentFilePaths(primary, secondary) {
     var paths = []
     var values = [primary, secondary]
-    for (var group = 0; group < values.length; group++) {
-      var normalized = root.recentFilePathsFromValue(values[group])
-      for (var index = 0; index < normalized.length; index++) {
+    for (let group = 0; group < values.length; group++) {
+      const normalized = root.recentFilePathsFromValue(values[group])
+      for (let index = 0; index < normalized.length; index++) {
         if (paths.indexOf(normalized[index]) < 0) paths.push(normalized[index])
         if (paths.length >= root.recentFilesLimit) return paths
       }
@@ -1501,8 +1500,8 @@ Item {
     var nextPath = root.normalizedFilePath(path)
     if (nextPath === "") return false
     var next = [nextPath]
-    for (var index = 0; index < root.recentFiles.length; index++) {
-      var existing = root.normalizedFilePath(root.recentFiles[index])
+    for (let index = 0; index < root.recentFiles.length; index++) {
+      const existing = root.normalizedFilePath(root.recentFiles[index])
       if (existing !== "" && existing !== nextPath &&
           next.indexOf(existing) < 0) next.push(existing)
       if (next.length >= root.recentFilesLimit) break
@@ -1519,8 +1518,8 @@ Item {
     var target = root.normalizedFilePath(path)
     if (target === "") return false
     var next = []
-    for (var index = 0; index < root.recentFiles.length; index++) {
-      var existing = root.normalizedFilePath(root.recentFiles[index])
+    for (let index = 0; index < root.recentFiles.length; index++) {
+      const existing = root.normalizedFilePath(root.recentFiles[index])
       if (existing !== "" && existing !== target && next.indexOf(existing) < 0)
         next.push(existing)
     }
@@ -1539,8 +1538,8 @@ Item {
     var hadOldPath = root.recentFiles.indexOf(oldTarget) >= 0
     if (!hadOldPath) return false
     var next = [nextTarget]
-    for (var index = 0; index < root.recentFiles.length; index++) {
-      var existing = root.recentFiles[index]
+    for (let index = 0; index < root.recentFiles.length; index++) {
+      const existing = root.recentFiles[index]
       if (existing !== oldTarget && existing !== nextTarget)
         next.push(existing)
       if (next.length >= root.recentFilesLimit) break
@@ -1669,8 +1668,8 @@ Item {
   function persistedGeneratedUntitledPaths() {
     var openPaths = root.persistedOpenFilePaths()
     var generated = []
-    for (var index = 0; index < root.generatedUntitledPaths.length; index++) {
-      var path = root.normalizedFilePath(root.generatedUntitledPaths[index])
+    for (let index = 0; index < root.generatedUntitledPaths.length; index++) {
+      const path = root.normalizedFilePath(root.generatedUntitledPaths[index])
       if (path !== "" && openPaths.indexOf(path) >= 0 &&
           generated.indexOf(path) < 0) generated.push(path)
     }
@@ -1680,8 +1679,8 @@ Item {
   function generatedUntitledPathsFromValue(value) {
     var generated = []
     if (!Array.isArray(value)) return generated
-    for (var index = 0; index < value.length; index++) {
-      var path = root.normalizedFilePath(value[index])
+    for (let index = 0; index < value.length; index++) {
+      const path = root.normalizedFilePath(value[index])
       if (path !== "" && /^untitled-[A-Za-z0-9]{6}\.md$/i.test(
           root.fileNameForPath(path)) && generated.indexOf(path) < 0) {
         generated.push(path)
@@ -1714,16 +1713,16 @@ Item {
     var entries = []
     if (!Array.isArray(value)) return entries
 
-    for (var index = 0; index < value.length; index++) {
-      var item = value[index]
-      var rawPath = typeof item === "string"
+    for (let index = 0; index < value.length; index++) {
+      const item = value[index]
+      const rawPath = typeof item === "string"
         ? item
         : (item && typeof item.path === "string" ? item.path : "")
-      var path = root.normalizedFilePath(rawPath)
+      const path = root.normalizedFilePath(rawPath)
       if (path === "") continue
 
-      var exists = false
-      for (var entryIndex = 0; entryIndex < entries.length; entryIndex++) {
+      let exists = false
+      for (let entryIndex = 0; entryIndex < entries.length; entryIndex++) {
         if (entries[entryIndex].path === path) {
           exists = true
           break
@@ -1747,7 +1746,7 @@ Item {
     if (activePath === "") activePath = root.normalizedFilePath(root.defaultNotePath)
 
     var activeIncluded = false
-    for (var index = 0; index < restored.length; index++) {
+    for (let index = 0; index < restored.length; index++) {
       if (restored[index].path === activePath) {
         activeIncluded = true
         break
@@ -1859,10 +1858,9 @@ Item {
     var storedRecentFiles = []
     var storedGeneratedUntitledPaths = []
     var storedSpellcheckEnabled = true
-    var storedShowRemoteImages = true
-    var storedRemoteImageOnboardingSeen = false
+    var storedRemoteImageChoice = null
     try {
-      var parsed = JSON.parse(String(rawValue || ""))
+      const parsed = JSON.parse(String(rawValue || ""))
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         storedSettingsParsed = true
         storedSettingsVersion = Number(parsed.version)
@@ -1888,13 +1886,11 @@ Item {
         storedRecentFiles = root.recentFilePathsFromValue(parsed.recentFiles)
         storedGeneratedUntitledPaths =
           root.generatedUntitledPathsFromValue(parsed.generatedUntitledPaths)
-        if (typeof parsed.showRemoteImages === "boolean")
-          storedShowRemoteImages = parsed.showRemoteImages
-        // A successfully read existing profile is not a first installation.
-        // New versions write the marker even while a fresh prompt is pending.
-        storedRemoteImageOnboardingSeen =
-          typeof parsed.remoteImageOnboardingSeen === "boolean"
-            ? parsed.remoteImageOnboardingSeen : true
+        // Older releases also saved true after dismissal or an automatic
+        // upgrade. Only false proves a choice in those profiles.
+        if (parsed.showRemoteImages === false ||
+            (storedSettingsVersion >= 11 && parsed.showRemoteImages === true))
+          storedRemoteImageChoice = parsed.showRemoteImages
         if (parsed.spellcheck && parsed.spellcheck.enabled !== undefined)
           storedSpellcheckEnabled = storedSettingsVersion < 10
             ? true : Boolean(parsed.spellcheck.enabled)
@@ -1934,14 +1930,13 @@ Item {
     else if (storedFileTabRows > 0)
       root.fileTabRows = storedFileTabRows
     root.hydrateShortcuts(storedShortcuts)
-    root.showRemoteImages = storedShowRemoteImages
-    root.remoteImageOnboardingSeen = storedRemoteImageOnboardingSeen
+    root.remoteImageChoice = storedRemoteImageChoice
     root.spellcheckEnabled = hadPendingSpellcheck
       ? root.pendingSpellcheckEnabled === 1 : storedSpellcheckEnabled
     var pendingShortcutIds = root.shortcutIds()
-    for (var pendingIndex = 0; pendingIndex < pendingShortcutIds.length;
+    for (let pendingIndex = 0; pendingIndex < pendingShortcutIds.length;
          pendingIndex++) {
-      var pendingId = pendingShortcutIds[pendingIndex]
+      const pendingId = pendingShortcutIds[pendingIndex]
       if (root.pendingShortcuts[pendingId] !== undefined)
         root.assignShortcutValue(pendingId, root.pendingShortcuts[pendingId])
     }
@@ -1951,7 +1946,7 @@ Item {
     root.restoreFileSession(storedOpenFiles, storedNotePath)
     var restoredPaths = root.persistedOpenFilePaths()
     var restoredGenerated = []
-    for (var generatedIndex = 0;
+    for (let generatedIndex = 0;
          generatedIndex < storedGeneratedUntitledPaths.length;
          generatedIndex++) {
       if (restoredPaths.indexOf(storedGeneratedUntitledPaths[generatedIndex]) >= 0)
@@ -2033,8 +2028,7 @@ Item {
       openFiles: root.persistedOpenFilePaths(),
       recentFiles: root.recentFiles,
       generatedUntitledPaths: root.persistedGeneratedUntitledPaths(),
-      showRemoteImages: root.showRemoteImages,
-      remoteImageOnboardingSeen: root.remoteImageOnboardingSeen,
+      showRemoteImages: root.remoteImageChoice,
       spellcheck: {
         enabled: root.spellcheckEnabled,
         language: root.spellcheckLanguage
@@ -2124,8 +2118,8 @@ Item {
     var rows = shortcutHelpRepeater.count
     var separated = rows === root.shortcutHelpEntries.length
     var maximumOverflow = 0
-    for (var index = 0; index < rows; index++) {
-      var row = shortcutHelpRepeater.itemAt(index)
+    for (let index = 0; index < rows; index++) {
+      const row = shortcutHelpRepeater.itemAt(index) as ShortcutHelpRow
       if (!row) {
         separated = false
         continue
@@ -2631,9 +2625,9 @@ Item {
     var words = Array.isArray(value) ? value : []
     var unique = ({})
     var result = []
-    for (var index = 0; index < words.length; index++) {
-      var word = String(words[index] || "").trim()
-      var key = word.toLowerCase()
+    for (let index = 0; index < words.length; index++) {
+      const word = String(words[index] || "").trim()
+      const key = word.toLowerCase()
       if (!word || unique[key]) continue
       unique[key] = true
       result.push(word)
@@ -2648,7 +2642,7 @@ Item {
     if (root.personalDictionaryLoaded) return
     var words = []
     try {
-      var parsed = JSON.parse(String(rawValue || ""))
+      const parsed = JSON.parse(String(rawValue || ""))
       if (parsed && Number(parsed.version) === 1) words = parsed.words
     } catch (_) {
       // A missing or malformed personal dictionary starts empty.
@@ -2747,10 +2741,10 @@ Item {
     var oldLineEnd = root.spellingLineEnd(previousSource, oldEnd)
     var delta = nextSource.length - previousSource.length
     var retained = []
-    for (var index = 0; index < root.misspellings.length; index++) {
-      var range = root.misspellings[index] || {}
-      var rangeStart = Number(range.start)
-      var rangeEnd = Number(range.end)
+    for (let index = 0; index < root.misspellings.length; index++) {
+      const range = root.misspellings[index] || {}
+      const rangeStart = Number(range.start)
+      const rangeEnd = Number(range.end)
       if (rangeEnd <= oldLineStart) {
         retained.push(range)
       } else if (rangeStart >= oldLineEnd) {
@@ -2964,29 +2958,29 @@ Item {
     var end = Math.max(start, Math.min(source.length,
       Math.max(Number(startValue), Number(endValue))))
     var rects = []
-    for (var position = start; position < end; position++) {
-      var rect = editor.positionToRectangle(position)
-      var nextRect = editor.positionToRectangle(position + 1)
+    for (let position = start; position < end; position++) {
+      const rect = editor.positionToRectangle(position)
+      const nextRect = editor.positionToRectangle(position + 1)
       if (!rect || !nextRect || Number(rect.height) <= 0) continue
-      var nextSameLine = Math.abs(
+      const nextSameLine = Math.abs(
         Number(nextRect.y) - Number(rect.y)) < 0.75 &&
         Number(nextRect.x) >= Number(rect.x)
-      var endX = nextSameLine ? Number(nextRect.x) :
+      const endX = nextSameLine ? Number(nextRect.x) :
         Number(rect.x) + Math.max(2, renderedEditor.cursorWidth(
           source.slice(position, position + 1), Style.font.body))
       root.appendSpellingRangeRectangle(rects,
         Number(rect.x), Number(rect.y), endX, Number(rect.height))
     }
-    for (var baselinePosition = start;
+    for (let baselinePosition = start;
          baselinePosition < end; baselinePosition++) {
-      var baselineCaret = editor.positionToRectangle(baselinePosition)
+      const baselineCaret = editor.positionToRectangle(baselinePosition)
       if (!baselineCaret || Number(baselineCaret.height) <= 0) continue
-      var baselineCenterY = Number(baselineCaret.y) +
+      const baselineCenterY = Number(baselineCaret.y) +
         Number(baselineCaret.height) / 2
-      var baselineCenterX = Number(baselineCaret.x) +
+      const baselineCenterX = Number(baselineCaret.x) +
         Number(baselineCaret.width) / 2
-      for (var baselineRow = 0; baselineRow < rects.length; baselineRow++) {
-        var row = rects[baselineRow]
+      for (let baselineRow = 0; baselineRow < rects.length; baselineRow++) {
+        const row = rects[baselineRow]
         if (baselineCenterY < Number(row.y) - 1 ||
             baselineCenterY > Number(row.y) + Number(row.height) + 1 ||
             baselineCenterX < Number(row.x) - 1 ||
@@ -3023,43 +3017,43 @@ Item {
   }
 
   function spellingUnderlineSegments() {
+    var ranges = root.opened && root.spellcheckEnabled ? root.misspellings : []
+    if (ranges.length === 0) return []
     var revision = root.spellingGeometryRevision
     var layoutRevision = renderedEditor.layoutRevision
     var viewportTop = Number(editorViewport.contentY) || 0
     var viewportBottom = viewportTop + Number(editorViewport.height || 0)
-    var ranges = root.opened && root.spellcheckEnabled
-      ? root.misspellings : []
     var visibleSource = root.visibleEditorSourceRange()
     var segments = []
     var raw = root.rawMode
-    for (var rangeIndex = 0; rangeIndex < ranges.length; rangeIndex++) {
-      var range = ranges[rangeIndex]
+    for (let rangeIndex = 0; rangeIndex < ranges.length; rangeIndex++) {
+      const range = ranges[rangeIndex]
       if (Number(range.end) <= Number(visibleSource.start)) continue
       if (Number(range.start) >= Number(visibleSource.end)) break
-      var rowRects = raw
+      const rowRects = raw
         ? root.rawSourceRangeRectangles(range.start, range.end)
         : renderedEditor.sourceRangeRectangles(range.start, range.end)
-      for (var rowIndex = 0; rowIndex < rowRects.length; rowIndex++) {
-        var row = rowRects[rowIndex]
+      for (let rowIndex = 0; rowIndex < rowRects.length; rowIndex++) {
+        const row = rowRects[rowIndex]
         // Raw and Live rectangles originate in different Items. Normalize
         // both into the spelling overlay's parent coordinate system instead
         // of relying on their current coincident x/y origins. This keeps the
         // underline attached if either editor gains padding or is reparented.
-        var sourceItem = raw ? editor : renderedEditor
-        var overlayParent = spellingUnderlineRepeater.parent
-        var mapped = overlayParent && overlayParent.mapFromItem
+        const sourceItem = raw ? editor : renderedEditor
+        const overlayParent = spellingUnderlineRepeater.parent
+        const mapped = overlayParent && overlayParent.mapFromItem
           ? overlayParent.mapFromItem(sourceItem,
               Number(row.x) || 0, Number(row.y) || 0)
           : Qt.point(Number(row.x) || 0, Number(row.y) || 0)
-        var mappedUnderline = overlayParent && overlayParent.mapFromItem &&
+        const mappedUnderline = overlayParent && overlayParent.mapFromItem &&
             isFinite(Number(row.underlineY))
           ? overlayParent.mapFromItem(sourceItem,
               Number(row.x) || 0, Number(row.underlineY)).y
           : Number(row.underlineY)
-        var y = Number(mapped.y)
-        var height = Math.max(1, Number(row.height) || 1)
+        const y = Number(mapped.y)
+        const height = Math.max(1, Number(row.height) || 1)
         if (y + height < viewportTop || y > viewportBottom) continue
-        var underlineBaseY = isFinite(Number(mappedUnderline))
+        const underlineBaseY = isFinite(Number(mappedUnderline))
           ? Number(mappedUnderline) : y + height - Style.space(2)
         segments.push({
           x: Number(mapped.x),
@@ -3109,8 +3103,8 @@ Item {
     var current = spellingUnderlineVisualModel.get(index)
     var numericRoles = ["segmentX", "segmentY", "segmentWidth",
       "rangeStart", "rangeEnd", "segmentOrdinal"]
-    for (var roleIndex = 0; roleIndex < numericRoles.length; roleIndex++) {
-      var role = numericRoles[roleIndex]
+    for (let roleIndex = 0; roleIndex < numericRoles.length; roleIndex++) {
+      const role = numericRoles[roleIndex]
       if (Math.abs(Number(current[role]) - Number(next[role])) > 0.01)
         spellingUnderlineVisualModel.setProperty(index, role, next[role])
     }
@@ -3123,7 +3117,7 @@ Item {
     var next = Array.isArray(nextValue) ? nextValue : []
     if (spellingUnderlineVisualModel.count !== previous.length) {
       spellingUnderlineVisualModel.clear()
-      for (var resetIndex = 0; resetIndex < next.length; resetIndex++)
+      for (let resetIndex = 0; resetIndex < next.length; resetIndex++)
         spellingUnderlineVisualModel.append(
           root.spellingUnderlineVisualRecord(next[resetIndex]))
       return
@@ -3147,13 +3141,13 @@ Item {
       spellingUnderlineVisualModel.remove(prefix + sharedMiddleCount,
         oldMiddleCount - newMiddleCount)
     else if (newMiddleCount > oldMiddleCount) {
-      for (var insertIndex = sharedMiddleCount;
+      for (let insertIndex = sharedMiddleCount;
           insertIndex < newMiddleCount; insertIndex++) {
         spellingUnderlineVisualModel.insert(prefix + insertIndex,
           root.spellingUnderlineVisualRecord(next[prefix + insertIndex]))
       }
     }
-    for (var updateIndex = 0; updateIndex < next.length; updateIndex++)
+    for (let updateIndex = 0; updateIndex < next.length; updateIndex++)
       root.updateSpellingUnderlineVisualRow(updateIndex, next[updateIndex])
   }
 
@@ -3166,10 +3160,10 @@ Item {
     var previous = Array.isArray(root.spellingUnderlineModel)
       ? root.spellingUnderlineModel : []
     if (previous.length === next.length) {
-      var unchanged = true
-      for (var index = 0; index < next.length; index++) {
-        var before = previous[index] || {}
-        var after = next[index] || {}
+      let unchanged = true
+      for (let index = 0; index < next.length; index++) {
+        const before = previous[index] || {}
+        const after = next[index] || {}
         if (Number(before.rangeStart) !== Number(after.rangeStart) ||
             Number(before.rangeEnd) !== Number(after.rangeEnd) ||
             String(before.word || "") !== String(after.word || "") ||
@@ -3201,7 +3195,7 @@ Item {
     var position = Number(sourcePosition)
     if (isFinite(position)) {
       position = Math.max(0, Math.min(position, editor.length))
-      var insideSelection = editor.selectionStart !== editor.selectionEnd &&
+      const insideSelection = editor.selectionStart !== editor.selectionEnd &&
         position >= editor.selectionStart && position < editor.selectionEnd
       editor.forceActiveFocus()
       if (!insideSelection) editor.cursorPosition = position
@@ -3294,7 +3288,7 @@ Item {
   function recoveryPathFor(path) {
     var source = String(path || "")
     var hash = 2166136261
-    for (var index = 0; index < source.length; index++) {
+    for (let index = 0; index < source.length; index++) {
       hash ^= source.charCodeAt(index)
       hash = ((hash << 1) + (hash << 4) + (hash << 7) +
         (hash << 8) + (hash << 24)) >>> 0
@@ -3395,7 +3389,7 @@ Item {
 
   function pathFromUrl(value) {
     if (value && typeof value.toLocalFile === "function") {
-      var localPath = value.toLocalFile()
+      const localPath = value.toLocalFile()
       if (localPath) return localPath
     }
 
@@ -3414,7 +3408,7 @@ Item {
     var nextPath = root.normalizedFilePath(path)
     if (nextPath === "") return false
 
-    for (var index = 0; index < root.openFiles.length; index++) {
+    for (let index = 0; index < root.openFiles.length; index++) {
       if (root.openFiles[index].path === nextPath) return false
     }
 
@@ -3447,13 +3441,13 @@ Item {
     var directory = root.openNoteFilesDirectory
     var files = []
     var lines = String(value || "").split(/\r?\n/)
-    for (var index = 0; index < lines.length; index++) {
-      var name = lines[index].trim()
+    for (let index = 0; index < lines.length; index++) {
+      const name = lines[index].trim()
       if (name === "" || !/\.md$/i.test(name)) continue
-      var path = root.normalizedFilePath(root.joinPath(directory, name))
+      const path = root.normalizedFilePath(root.joinPath(directory, name))
       if (path === "") continue
-      var exists = false
-      for (var fileIndex = 0; fileIndex < files.length; fileIndex++) {
+      let exists = false
+      for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
         if (files[fileIndex].path === path) {
           exists = true
           break
@@ -3499,8 +3493,8 @@ Item {
     if (parent !== directory) folders.push({ name: "..", path: parent })
 
     var lines = String(value || "").split(/\r?\n/)
-    for (var index = 0; index < lines.length; index++) {
-      var name = lines[index].trim()
+    for (let index = 0; index < lines.length; index++) {
+      const name = lines[index].trim()
       if (name === "") continue
       folders.push({ name: name, path: root.joinPath(directory, name) })
     }
@@ -3596,7 +3590,7 @@ Item {
   }
 
   function activeFileIndex() {
-    for (var index = 0; index < root.openFiles.length; index++) {
+    for (let index = 0; index < root.openFiles.length; index++) {
       if (root.openFiles[index].path === root.notePath) return index
     }
     return -1
@@ -3633,7 +3627,7 @@ Item {
 
   function finishCloseFile(closingPath) {
     var closingIndex = -1
-    for (var index = 0; index < root.openFiles.length; index++) {
+    for (let index = 0; index < root.openFiles.length; index++) {
       if (root.openFiles[index].path === closingPath) {
         closingIndex = index
         break
@@ -3655,7 +3649,7 @@ Item {
     root.forgetGeneratedUntitledPath(closingPath)
 
     if (wasActive) {
-      var nextIndex = Math.min(closingIndex, remaining.length - 1)
+      const nextIndex = Math.min(closingIndex, remaining.length - 1)
       root.switchToFile(remaining[nextIndex].path)
     }
     root.removeFileEditorState(closingPath)
@@ -3715,7 +3709,7 @@ Item {
   function closeFile(path) {
     var closingPath = root.normalizedFilePath(path)
     var closingIndex = -1
-    for (var index = 0; index < root.openFiles.length; index++) {
+    for (let index = 0; index < root.openFiles.length; index++) {
       if (root.openFiles[index].path === closingPath) {
         closingIndex = index
         break
@@ -3763,7 +3757,7 @@ Item {
     }
 
     if (typeof payload.mode === "string") {
-      var mode = payload.mode.trim().toLowerCase()
+      const mode = payload.mode.trim().toLowerCase()
       root.setPresentationMode(mode)
     }
 
@@ -3800,9 +3794,9 @@ Item {
 
   function focusedHyprlandWorkspace() {
     try {
-      var activeToplevel = Hyprland.activeToplevel
-      var activeWorkspace = activeToplevel ? activeToplevel.workspace : null
-      var activeWorkspaceName = root.hyprlandWorkspaceName(activeWorkspace)
+      const activeToplevel = Hyprland.activeToplevel
+      const activeWorkspace = activeToplevel ? activeToplevel.workspace : null
+      const activeWorkspaceName = root.hyprlandWorkspaceName(activeWorkspace)
       if (activeWorkspaceName.indexOf("special:") === 0) {
         return activeWorkspace
       }
@@ -3820,15 +3814,15 @@ Item {
 
   function jotpinHyprlandToplevel() {
     try {
-      var values = Hyprland.toplevels.values || []
-      var expectedPrefix = root.sideMode
+      const values = Hyprland.toplevels.values || []
+      const expectedPrefix = root.sideMode
         ? "JotPin Side "
         : "JotPin Window — "
 
-      for (var index = 0; index < values.length; index++) {
-        var candidate = values[index]
+      for (let index = 0; index < values.length; index++) {
+        const candidate = values[index]
         if (!candidate) continue
-        var title = String(candidate.title || "")
+        const title = String(candidate.title || "")
         if (title.indexOf(expectedPrefix) === 0) return candidate
       }
       return null
@@ -3865,7 +3859,7 @@ Item {
 
   function activeToplevelIsJotPin() {
     try {
-      var title = String(Hyprland.activeToplevel
+      const title = String(Hyprland.activeToplevel
         ? Hyprland.activeToplevel.title || "" : "")
       return title.indexOf("JotPin Side ") === 0 ||
         title.indexOf("JotPin Window — ") === 0
@@ -4006,9 +4000,9 @@ Item {
       : String(previousValue || "")
     var current = String(value || "")
     var nextPairs = []
-    for (var index = 0; index < root.autoCodePairs.length; index++) {
-      var pair = root.autoCodePairs[index]
-      var tracked = EditorModel.trackAutoCodePairEdit(
+    for (let index = 0; index < root.autoCodePairs.length; index++) {
+      const pair = root.autoCodePairs[index]
+      const tracked = EditorModel.trackAutoCodePairEdit(
         previous, current, pair.closeStart, pair.closeText)
       if (!tracked.valid) continue
       nextPairs.push({
@@ -4148,8 +4142,8 @@ Item {
     }
 
     if (result.action === "skip") {
-      var remainingPairs = []
-      for (var pairIndex = 0; pairIndex < root.autoCodePairs.length;
+      const remainingPairs = []
+      for (let pairIndex = 0; pairIndex < root.autoCodePairs.length;
            pairIndex++) {
         if (pairIndex === result.pairIndex) continue
         remainingPairs.push(root.autoCodePairs[pairIndex])
@@ -4158,10 +4152,10 @@ Item {
       root.trackAutoFenceTransition(result.source, current)
     } else {
       root.trackAutoCodePairsEdit(current)
-      var shiftedPairs = []
-      for (var shiftedIndex = 0;
+      const shiftedPairs = []
+      for (let shiftedIndex = 0;
            shiftedIndex < root.autoCodePairs.length; shiftedIndex++) {
-        var shiftedPair = root.autoCodePairs[shiftedIndex]
+        const shiftedPair = root.autoCodePairs[shiftedIndex]
         shiftedPairs.push({
           closeStart: Number(shiftedPair.closeStart) >= result.cursor
             ? Number(shiftedPair.closeStart) + result.closeText.length
@@ -4299,7 +4293,7 @@ Item {
     var selectionStart = editor.selectionStart
     var selectionEnd = editor.selectionEnd
     if (!root.rawMode && root.autoFencePending) {
-      var fenceBoundary = EditorModel.fenceBodyBackspace(
+      const fenceBoundary = EditorModel.fenceBodyBackspace(
         source, editor.cursorPosition, selectionStart, selectionEnd,
         root.autoFenceCloseStart, root.autoFenceCloseText)
       if (fenceBoundary.handled) {
@@ -4335,13 +4329,13 @@ Item {
     var preserveAutoCodePairs = root.autoCodePairs.length > 0
     var trackedCodePairHandled = false
     if (preserveAutoCodePairs && selectionStart === selectionEnd) {
-      var pairIndex = -1
-      var cursor = Number(editor.cursorPosition)
-      for (var index = root.autoCodePairs.length - 1;
+      let pairIndex = -1
+      const cursor = Number(editor.cursorPosition)
+      for (let index = root.autoCodePairs.length - 1;
            index >= 0; index--) {
-        var pair = root.autoCodePairs[index]
-        var openText = String(pair.openText || "")
-        var closeStart = Number(pair.closeStart)
+        const pair = root.autoCodePairs[index]
+        const openText = String(pair.openText || "")
+        const closeStart = Number(pair.closeStart)
         if (openText !== "" && isFinite(closeStart) &&
             source.slice(Math.max(0, cursor - openText.length), cursor) ===
               openText) {
@@ -4350,8 +4344,8 @@ Item {
         }
       }
       if (pairIndex >= 0) {
-        var pair = root.autoCodePairs[pairIndex]
-        var pairResult = EditorModel.backspaceAutoCodePair(
+        const pair = root.autoCodePairs[pairIndex]
+        const pairResult = EditorModel.backspaceAutoCodePair(
           source, editor.cursorPosition, selectionStart, selectionEnd,
           result.source, result.cursor, pair.closeStart, pair.closeText,
           pair.openText)
@@ -4362,14 +4356,14 @@ Item {
       }
     }
     if (!trackedCodePairHandled) {
-      var emptyPairResult = EditorModel.backspaceEmptyCodePair(
+      const emptyPairResult = EditorModel.backspaceEmptyCodePair(
         source, editor.cursorPosition, selectionStart, selectionEnd)
       if (emptyPairResult.handled) result = emptyPairResult
     }
 
     var preserveAutoFence = false
     if (root.autoFencePending) {
-      var autoFenceResult = EditorModel.backspaceAutoCodeFence(
+      const autoFenceResult = EditorModel.backspaceAutoCodeFence(
         source, editor.cursorPosition, selectionStart, selectionEnd,
         result.source, result.cursor, root.autoFenceCloseStart,
         root.autoFenceCloseText)
@@ -4650,8 +4644,8 @@ Item {
     var wasActive = oldPath === root.notePath
     var updated = []
 
-    for (var index = 0; index < root.openFiles.length; index++) {
-      var file = root.openFiles[index]
+    for (let index = 0; index < root.openFiles.length; index++) {
+      const file = root.openFiles[index]
       if (file.path === oldPath) {
         updated.push({ path: nextPath, name: root.fileNameForPath(nextPath) })
       } else {
@@ -4910,8 +4904,6 @@ Item {
   }
 
   function dismiss() {
-    if (root.remoteImagePromptWasShown && !root.remoteImageOnboardingSeen)
-      root.setShowRemoteImages(root.showRemoteImages)
     root.captureActiveEditorState(false)
     root.saveNow()
     root.schedulePersistedSettingsSave()
@@ -5203,7 +5195,7 @@ Item {
     var toplevel = root.jotpinHyprlandToplevel()
     var address = root.hyprlandWindowAddress(toplevel)
     if (address === "") {
-      var hasLiveToplevels = false
+      let hasLiveToplevels = false
       try {
         hasLiveToplevels = (Hyprland.toplevels.values || []).length > 0
       } catch (e) {
@@ -5265,7 +5257,7 @@ Item {
     var validSnapshot = root.recoveryHasSnapshot &&
       root.recoverySnapshotNotePath === root.notePath
     if (!validSnapshot || root.recoverySnapshotSource === currentSource) {
-      var shouldDelete = validSnapshot
+      const shouldDelete = validSnapshot
       root.recoveryPromptOpen = false
       root.recoveryPromptPath = ""
       root.recoveryPromptSource = ""
@@ -5290,7 +5282,7 @@ Item {
     var raw = String(rawValue || "")
     if (raw !== "") {
       try {
-        var snapshot = JSON.parse(raw)
+        const snapshot = JSON.parse(raw)
         if (snapshot && Number(snapshot.version) === 1 &&
             typeof snapshot.notePath === "string" &&
             typeof snapshot.source === "string") {
@@ -5359,7 +5351,7 @@ Item {
   function requestRecoveryDelete(path) {
     var target = root.recoveryPathFor(path)
     if (root.recoveryWriteInFlight && root.recoveryWritePath === target) {
-      var deferred = root.recoveryDeletesAfterWrite.slice()
+      const deferred = root.recoveryDeletesAfterWrite.slice()
       if (deferred.indexOf(target) < 0) deferred.push(target)
       root.recoveryDeletesAfterWrite = deferred
       return
@@ -5371,14 +5363,14 @@ Item {
     var target = root.recoveryPathFor(path)
     var queue = root.recoveryDeleteQueue.slice()
     var filteredQueue = []
-    for (var index = 0; index < queue.length; index++) {
+    for (let index = 0; index < queue.length; index++) {
       if (queue[index] !== target) filteredQueue.push(queue[index])
     }
     root.recoveryDeleteQueue = filteredQueue
 
     var deferred = root.recoveryDeletesAfterWrite.slice()
     var filteredDeferred = []
-    for (var deferredIndex = 0; deferredIndex < deferred.length;
+    for (let deferredIndex = 0; deferredIndex < deferred.length;
          deferredIndex++) {
       if (deferred[deferredIndex] !== target) {
         filteredDeferred.push(deferred[deferredIndex])
@@ -5701,7 +5693,7 @@ Item {
     onLoadFailed: function(error) {
       if (!root.presentationSettingsLoaded || noteFile.path === "") return
       if (root.externalReloadPending) {
-        var changedPath = root.externalReloadPath
+        const changedPath = root.externalReloadPath
         root.externalReloadPending = false
         root.externalReloadPath = ""
         if (root.rereadExternalAfterSave(changedPath)) return
@@ -5803,7 +5795,7 @@ Item {
             Number(message.requestId) !== root.spellcheckRequestId ||
             Number(message.sourceRevision) !== root.spellcheckSourceRevision)
           return
-        var checkedCandidates = Array.isArray(message.candidates)
+        const checkedCandidates = Array.isArray(message.candidates)
           ? message.candidates : []
         // Accept only ranges tied exactly to the worker's extracted candidate
         // sequence. Candidate extraction and dictionary checks both stay off
@@ -6453,6 +6445,46 @@ Item {
     id: footerFontMetrics
     font.family: Style.font.family
     font.pixelSize: Style.font.bodySmall
+  }
+
+  component ShortcutHelpRow: Row {
+    id: helpRow
+    required property var modelData
+    readonly property real keyColumnWidth: Math.min(
+      Style.space(210), Math.max(Style.space(150), width * 0.52))
+    readonly property real keyPaintedOverflow: Math.max(0,
+      keyLabel.paintedWidth - keyLabel.width)
+    readonly property real actionPaintedOverflow: Math.max(0,
+      actionLabel.paintedWidth - actionLabel.width)
+    readonly property bool labelsSeparated:
+      keyPaintedOverflow <= 0.5 &&
+      actionPaintedOverflow <= 0.5 &&
+      keyLabel.x + keyLabel.width + spacing <= actionLabel.x + 0.5
+    spacing: Style.space(12)
+
+    Text {
+      id: keyLabel
+      width: helpRow.keyColumnWidth
+      text: helpRow.modelData.keys
+      color: Commons.Color.accent
+      font.family: Style.font.family
+      font.pixelSize: Style.font.bodySmall
+      font.bold: true
+      wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+      verticalAlignment: Text.AlignTop
+    }
+
+    Text {
+      id: actionLabel
+      width: Math.max(0, helpRow.width - helpRow.keyColumnWidth -
+        helpRow.spacing)
+      text: helpRow.modelData.action
+      color: root.foreground
+      font.family: Style.font.family
+      font.pixelSize: Style.font.bodySmall
+      wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+      verticalAlignment: Text.AlignTop
+    }
   }
 
   onOpenedChanged: {
@@ -7111,6 +7143,8 @@ Item {
                       model: root.recentFiles
 
                       delegate: JotPinButton {
+                        required property string modelData
+                        required property int index
                         width: recentFilesColumn.width
                         text: root.markdownStemForPath(modelData)
                         leftAlign: true
@@ -7174,12 +7208,12 @@ Item {
               if (availableWidth <= 0) return
               var rowWidths = [0]
               var widestRow = 0
-              for (var index = 0; index < fileTabRepeater.count; index++) {
-                var tab = fileTabRepeater.itemAt(index)
+              for (let index = 0; index < fileTabRepeater.count; index++) {
+                const tab = fileTabRepeater.itemAt(index)
                 if (!tab || tab.width <= 0) continue
                 // Independent rows let shorter tabs fill the space beside
                 // earlier tabs even after a long filename starts a new row.
-                var row = 0
+                let row = 0
                 while (row < rowWidths.length && rowWidths[row] > 0 &&
                     rowWidths[row] + tabGap + tab.width > availableWidth) row++
                 if (row === rowWidths.length) {
@@ -7241,9 +7275,11 @@ Item {
 
                   delegate: Item {
                     id: fileTab
+                    required property var modelData
+                    required property int index
                     objectName: "fileTab_" + index
-                    readonly property bool activeTab:
-                      modelData.path === root.notePath
+                    readonly property string notePath: modelData.path
+                    readonly property bool activeTab: notePath === root.notePath
                     width: tabName.width + Style.space(2) + closeTabButton.width
                     height: fileTabs.tabRowHeight
                     onWidthChanged: fileTabs.scheduleTabLayout()
@@ -7264,13 +7300,13 @@ Item {
                           id: tabButton
                           anchors.fill: parent
                           visible: !renameField.visible
-                          text: root.markdownStemForPath(modelData.path)
+                          text: root.markdownStemForPath(fileTab.notePath)
                           selected: fileTab.activeTab
                           hasCursor: tabNameMouseArea.containsMouse
                           focusable: true
-                          tooltipText: modelData.path +
+                          tooltipText: fileTab.notePath +
                             "\nRename active file: " + root.shortcutRenameFile
-                          onClicked: root.switchToFile(modelData.path)
+                          onClicked: root.switchToFile(fileTab.notePath)
                         }
 
                         Rectangle {
@@ -7300,15 +7336,15 @@ Item {
 
                           onClicked: {
                             tabButton.forceActiveFocus()
-                            root.switchToFile(modelData.path)
+                            root.switchToFile(fileTab.notePath)
                           }
 
-                          onDoubleClicked: root.beginRenameFile(modelData.path)
+                          onDoubleClicked: root.beginRenameFile(fileTab.notePath)
                         }
 
                         TextField {
                           id: renameField
-                          visible: root.renamingPath === modelData.path
+                          visible: root.renamingPath === fileTab.notePath
                           anchors.left: parent.left
                           anchors.verticalCenter: parent.verticalCenter
                           width: Math.max(Style.space(64),
@@ -7332,7 +7368,7 @@ Item {
                           onTextChanged: if (activeFocus) root.renameValue = text
                           onAccepted: root.commitRenameFile(text)
                           onEditingFinished: {
-                            if (root.renamingPath === modelData.path) {
+                            if (root.renamingPath === fileTab.notePath) {
                               root.commitRenameFile(text)
                             }
                           }
@@ -7357,10 +7393,10 @@ Item {
                         enabled: true
                         focusable: true
                           tooltipText: "Close " +
-                            root.markdownStemForPath(modelData.path) +
+                            root.markdownStemForPath(fileTab.notePath) +
                           (fileTab.activeTab
                             ? " (" + root.shortcutCloseFile + ")" : "")
-                        onClicked: root.closeFile(modelData.path)
+                        onClicked: root.closeFile(fileTab.notePath)
                       }
                     }
                   }
@@ -8082,10 +8118,9 @@ Item {
               id: remoteImageOnboarding
               objectName: "remoteImageOnboarding"
               visible: root.opened && root.startupContentRevealed &&
-                !root.remoteImageOnboardingSeen && !root.settingsOpen &&
-                !root.editorCommandOpen && !root.shortcutHelpOpen &&
+                root.presentationSettingsLoaded && root.remoteImageChoice === null &&
+                !root.settingsOpen && !root.editorCommandOpen && !root.shortcutHelpOpen &&
                 !root.saveAsOpen && !root.recoveryPromptOpen
-              onVisibleChanged: if (visible) root.remoteImagePromptWasShown = true
               z: 3
               anchors.left: parent.left
               anchors.right: parent.right
@@ -8099,7 +8134,7 @@ Item {
               Column {
                 id: remoteImagePromptCopy
                 anchors.left: parent.left
-                anchors.right: remoteImagePromptDismiss.left
+                anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: Style.space(9)
                 spacing: Style.space(6)
@@ -8124,13 +8159,13 @@ Item {
                   wrapMode: Text.WordWrap
                 }
 
-                Row {
+                Flow {
+                  width: parent.width
                   spacing: Style.spacing.controlGap
 
                   JotPinButton {
-                    objectName: "remoteImagePromptKeepOn"
-                    text: "Keep on"
-                    selected: true
+                    objectName: "remoteImagePromptAllow"
+                    text: "Allow remote images"
                     focusable: true
                     onClicked: {
                       root.setShowRemoteImages(true)
@@ -8140,29 +8175,13 @@ Item {
 
                   JotPinButton {
                     objectName: "remoteImagePromptTurnOff"
-                    text: "Turn off"
+                    text: "Keep off"
                     focusable: true
                     onClicked: {
                       root.setShowRemoteImages(false)
                       editor.forceActiveFocus()
                     }
                   }
-                }
-              }
-
-              JotPinButton {
-                id: remoteImagePromptDismiss
-                objectName: "remoteImagePromptDismiss"
-                anchors.top: parent.top
-                anchors.right: parent.right
-                anchors.margins: Style.space(6)
-                iconText: "×"
-                tooltipText: "Dismiss"
-                Accessible.name: tooltipText
-                focusable: true
-                onClicked: {
-                  root.setShowRemoteImages(root.showRemoteImages)
-                  editor.forceActiveFocus()
                 }
               }
             }
@@ -8237,7 +8256,7 @@ Item {
                 remoteImageRequestComponent: Component { BoundedRemotePreview {} }
                 remoteImagePreferenceEnabled: root.showRemoteImages
                 remoteImageLoadingEnabled: root.startupContentRevealed &&
-                  root.remoteImageOnboardingSeen && !root.rawMode && !root.loadingFromFile &&
+                  root.showRemoteImages && !root.rawMode && !root.loadingFromFile &&
                   root.pendingEditorStateRestorePath === "" &&
                   root.visibleNativeWindow !== ""
                 viewportY: editorViewport.contentY
@@ -8385,7 +8404,7 @@ Item {
                       event.key === Qt.Key_Backtab) &&
                       !(event.modifiers & (Qt.ControlModifier |
                         Qt.AltModifier | Qt.MetaModifier))) {
-                    var indentDirection = event.key === Qt.Key_Backtab ||
+                    const indentDirection = event.key === Qt.Key_Backtab ||
                       (event.modifiers & Qt.ShiftModifier) ? -1 : 1
                     if (root.handleIndent(indentDirection))
                       event.accepted = true
@@ -8416,8 +8435,8 @@ Item {
                   if ((event.key === Qt.Key_Left || event.key === Qt.Key_Right) &&
                       !(event.modifiers & (Qt.ShiftModifier |
                         Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
-                    var horizontalDirection = event.key === Qt.Key_Right ? 1 : -1
-                    var horizontalTarget = root.horizontalListBoundaryTarget(
+                    const horizontalDirection = event.key === Qt.Key_Right ? 1 : -1
+                    const horizontalTarget = root.horizontalListBoundaryTarget(
                       horizontalDirection)
                     if (horizontalTarget >= 0) {
                       editor.cursorPosition = horizontalTarget
@@ -8526,7 +8545,7 @@ Item {
                     context.strokeStyle = "#e06c75"
                     context.lineWidth = Math.max(1, Style.space(1))
                     context.moveTo(0, 1)
-                    for (var waveX = 0; waveX <= width; waveX += 2)
+                    for (let waveX = 0; waveX <= width; waveX += 2)
                       context.lineTo(waveX, waveX % 4 === 0 ? 1 : 3)
                     context.stroke()
                   }
@@ -8549,7 +8568,7 @@ Item {
                 // Rendered Markdown owns Live-mode mouse placement. Keep the
                 // transparent source editor from interpreting an unhandled
                 // pixel with its different plain-text layout.
-                onPressed: mouse.accepted = true
+                onPressed: function(mouse) { mouse.accepted = true }
               }
 
               MouseArea {
@@ -8861,44 +8880,8 @@ Item {
                 id: shortcutHelpRepeater
                 model: root.shortcutHelpEntries
 
-                delegate: Row {
-                  readonly property real keyColumnWidth: Math.min(
-                    Style.space(210), Math.max(Style.space(150), width * 0.52))
-                  readonly property real keyPaintedOverflow: Math.max(0,
-                    keyLabel.paintedWidth - keyLabel.width)
-                  readonly property real actionPaintedOverflow: Math.max(0,
-                    actionLabel.paintedWidth - actionLabel.width)
-                  readonly property bool labelsSeparated:
-                    keyPaintedOverflow <= 0.5 &&
-                    actionPaintedOverflow <= 0.5 &&
-                    keyLabel.x + keyLabel.width + spacing <=
-                      actionLabel.x + 0.5
+                delegate: ShortcutHelpRow {
                   width: shortcutHelpColumn.width
-                  spacing: Style.space(12)
-
-                  Text {
-                    id: keyLabel
-                    width: parent.keyColumnWidth
-                    text: modelData.keys
-                    color: Commons.Color.accent
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.bodySmall
-                    font.bold: true
-                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                    verticalAlignment: Text.AlignTop
-                  }
-
-                  Text {
-                    id: actionLabel
-                    width: Math.max(0, parent.width - parent.keyColumnWidth -
-                      parent.spacing)
-                    text: modelData.action
-                    color: root.foreground
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.bodySmall
-                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                    verticalAlignment: Text.AlignTop
-                  }
                 }
               }
             }
@@ -8936,7 +8919,7 @@ Item {
               // Consume clicks on padding and blank areas inside the popup.
               MouseArea {
                 anchors.fill: parent
-                onClicked: mouse.accepted = true
+                onClicked: function(mouse) { mouse.accepted = true }
               }
 
               Item {
@@ -9005,6 +8988,7 @@ Item {
                   id: remoteImagesSwitch
                   objectName: "remoteImagesSwitch"
                   text: "Show remote images"
+                  enabled: root.presentationSettingsLoaded
                   checked: root.showRemoteImages
                   onToggled: root.setShowRemoteImages(checked)
                   padding: 0
@@ -9272,12 +9256,14 @@ Item {
                   model: root.shortcutSettingEntries
 
                   delegate: Column {
+                    id: shortcutSetting
+                    required property var modelData
                     width: settingsColumn.width
                     spacing: Style.space(4)
 
                     Text {
                       width: parent.width
-                      text: modelData.label
+                      text: shortcutSetting.modelData.label
                       color: root.foreground
                       font.family: Style.font.family
                       font.pixelSize: Style.font.bodySmall
@@ -9286,7 +9272,7 @@ Item {
 
                     Text {
                       width: parent.width
-                      text: modelData.description
+                      text: shortcutSetting.modelData.description
                       color: Qt.darker(root.foreground, 1.5)
                       font.family: Style.font.family
                       font.pixelSize: Style.font.bodySmall
@@ -9305,22 +9291,22 @@ Item {
                           parent.width - resetShortcutButton.implicitWidth -
                             Style.spacing.controlGap)
                         height: Style.space(36)
-                        text: root.shortcutValue(modelData.id)
-                        placeholderText: modelData.defaultValue
+                        text: root.shortcutValue(shortcutSetting.modelData.id)
+                        placeholderText: shortcutSetting.modelData.defaultValue
                         selectByMouse: true
                         color: root.foreground
                         font.family: Style.font.family
                         font.pixelSize: Style.font.bodySmall
                         onAppliedRevisionChanged: {
-                          text = root.shortcutValue(modelData.id)
+                          text = root.shortcutValue(shortcutSetting.modelData.id)
                         }
                         onAccepted: {
-                          if (root.applyShortcut(modelData.id, text))
-                            text = root.shortcutValue(modelData.id)
+                          if (root.applyShortcut(shortcutSetting.modelData.id, text))
+                            text = root.shortcutValue(shortcutSetting.modelData.id)
                         }
                         onEditingFinished: {
-                          if (root.applyShortcut(modelData.id, text))
-                            text = root.shortcutValue(modelData.id)
+                          if (root.applyShortcut(shortcutSetting.modelData.id, text))
+                            text = root.shortcutValue(shortcutSetting.modelData.id)
                         }
                       }
 
@@ -9329,8 +9315,9 @@ Item {
                         text: "Reset"
                         focusable: true
                         onClicked: {
-                          root.resetShortcut(modelData.id)
-                          shortcutField.text = root.shortcutValue(modelData.id)
+                          root.resetShortcut(shortcutSetting.modelData.id)
+                          shortcutField.text =
+                            root.shortcutValue(shortcutSetting.modelData.id)
                         }
                       }
                     }
@@ -9367,7 +9354,7 @@ Item {
 
               MouseArea {
                 anchors.fill: parent
-                onClicked: mouse.accepted = true
+                onClicked: function(mouse) { mouse.accepted = true }
               }
             }
 
@@ -9459,6 +9446,7 @@ Item {
                     spacing: Style.space(2)
 
                     delegate: JotPinButton {
+                      required property var modelData
                       width: openNoteList.width
                       height: Style.space(28)
                       text: modelData.name
@@ -9628,6 +9616,7 @@ Item {
                     spacing: Style.space(2)
 
                     delegate: JotPinButton {
+                      required property var modelData
                       width: folderList.width
                       height: Style.space(28)
                       text: modelData.name
@@ -9694,7 +9683,7 @@ Item {
 
               MouseArea {
                 anchors.fill: parent
-                onClicked: mouse.accepted = true
+                onClicked: function(mouse) { mouse.accepted = true }
               }
             }
 

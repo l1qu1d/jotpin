@@ -147,6 +147,13 @@ comparison, but the default suite now enforces their relevant user-visible
 contracts against `NativeMarkdownDisplay.qml` instead of executing the retired
 renderer.
 
+The headless suite sends typing and Backspace events to the focused Qt editor
+in 1, 10, and 25 KiB notes with spelling on and off. It checks the displayed
+text and caret during each burst and after the final styled layout. Run
+`bash tests/jotpin_typing_performance.sh` alone for comparable measurements
+of key handling, worker round trips, and the time from the last key to the
+final styled preview.
+
 ## Production Markdown renderer checks
 
 These focused offscreen checks cover the production Preview editor. The full
@@ -646,7 +653,7 @@ failure can be distinguished from a failed assertion.
 ## Spellcheck dictionary packaging
 
 The spellcheck worker uses standard ECMAScript modules. Two readable dictionary
-modules preserve the complete pinned dictionary-en data without embedding it
+modules preserve the pinned ESDB US English word list without embedding it
 in one oversized worker. `bash tests/isolated_vendor_regression.sh` checks the
 reconstructed dictionary against its original SHA-256 and exercises words from
 both sides of the split in a real offscreen Qt worker. Installer and editor
