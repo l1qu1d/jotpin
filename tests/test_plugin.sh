@@ -342,10 +342,13 @@ assert_contains "$ROOT_DIR/HostIntegration.qml" \
   'the host adapter clamps the live bar size before using it'
 assert_contains "$ROOT_DIR/tests/isolated_persistence_regression.sh" \
   'run_stage host-integration' \
-  'offscreen persistence harness exercises the injectable host contract'
+  'offscreen persistence harness exercises the built-in and injectable host contracts'
 assert_absent "$ROOT_DIR/JotPin.qml" \
   'shell.firstPartyServiceFor' \
   'editor code does not query Omarchy services directly'
+assert_absent "$ROOT_DIR/HostIntegration.qml" \
+  'firstPartyServiceFor' \
+  'the host adapter does not query restricted Omarchy services'
 assert_absent "$ROOT_DIR/JotPin.qml" \
   'shell.hide(' \
   'editor code does not dismiss itself through an Omarchy API directly'
@@ -377,20 +380,8 @@ assert_contains "$ROOT_DIR/JotPin.qml" \
   'readonly property bool screensaverActive:' \
   'the windows derive secure-surface visibility from the host contract'
 assert_contains "$ROOT_DIR/HostIntegration.qml" \
-  'root.idleService.idledThisCycle' \
-  'idle-cycle state hides the panel before the screensaver process starts'
-assert_contains "$ROOT_DIR/HostIntegration.qml" \
-  'root.idleService.screensaverStartedThisCycle' \
-  'screensaver launch state hides the panel before the saver window maps'
-assert_contains "$ROOT_DIR/HostIntegration.qml" \
-  'Number(root.idleService.screensaverWindowCount) > 0' \
-  'screensaver window state keeps the panel hidden while it is present'
-assert_contains "$ROOT_DIR/HostIntegration.qml" \
-  'Boolean(root.lockService && root.lockService.locked)' \
-  'lock state also keeps the overlay hidden'
-assert_contains "$ROOT_DIR/HostIntegration.qml" \
-  'Boolean(root.lockService && root.lockService.lockRequested)' \
-  'pending lock state also keeps the overlay hidden'
+  'root.shell.sessionLocked' \
+  'the host adapter uses the public Omarchy session lock state'
 
 card_geometry_block="$(sed -n \
   '/^[[:space:]]*id: card[[:space:]]*$/,/^[[:space:]]*id: content[[:space:]]*$/p' \
@@ -745,10 +736,10 @@ assert_contains "$ROOT_DIR/JotPin.qml" \
   'id: markdownExtension' \
   'Save As displays a fixed Markdown suffix'
 assert_contains "$ROOT_DIR/JotPin.qml" \
-  'text: root.markdownStemForPath(modelData.path)' \
+  'text: root.markdownStemForPath(fileTab.notePath)' \
   'file tabs hide the Markdown suffix from their labels'
 assert_contains "$ROOT_DIR/JotPin.qml" \
-  'root.markdownStemForPath(modelData.path) +' \
+  'root.markdownStemForPath(fileTab.notePath) +' \
   'file tab close tooltips also use the filename stem'
 assert_contains "$ROOT_DIR/JotPin.qml" \
   'text: "Recover unsaved changes?"' \
@@ -1641,7 +1632,7 @@ assert_contains "$ROOT_DIR/JotPin.qml" \
   'return "0x" + address' \
   'Hyprland window selectors restore the required hexadecimal prefix'
 assert_contains "$ROOT_DIR/JotPin.qml" \
-  'var activeToplevel = Hyprland.activeToplevel' \
+  'const activeToplevel = Hyprland.activeToplevel' \
   'workspace targeting can detect a visible special workspace'
 assert_contains "$ROOT_DIR/JotPin.qml" \
   'property string pendingWorkspaceName: ""' \
@@ -1707,7 +1698,7 @@ assert_contains "$ROOT_DIR/JotPin.qml" \
   'anchors.topMargin: Style.space(3)' \
   'the dirty status dot sits unobtrusively in existing tab padding'
 assert_contains "$ROOT_DIR/JotPin.qml" \
-  'text: root.markdownStemForPath(modelData.path)' \
+  'text: root.markdownStemForPath(fileTab.notePath)' \
   'the file-tab button label remains stable while dirty state changes'
 assert_contains "$ROOT_DIR/JotPin.qml" \
   ': tabButton.implicitWidth' \
@@ -1722,7 +1713,7 @@ assert_contains "$ROOT_DIR/JotPin.qml" \
   'function switchToFile(path)' \
   'file tabs switch the active Markdown file'
 assert_contains "$ROOT_DIR/JotPin.qml" \
-  'onDoubleClicked: root.beginRenameFile(modelData.path)' \
+  'onDoubleClicked: root.beginRenameFile(fileTab.notePath)' \
   'double-clicking a file tab starts inline rename'
 assert_contains "$ROOT_DIR/JotPin.qml" \
   'function commitRenameFile(value)' \
@@ -1765,7 +1756,7 @@ assert_contains "$ROOT_DIR/JotPin.qml" \
   'height: fileMenuButton.implicitHeight' \
   'app close control matches the header button height'
 assert_contains "$ROOT_DIR/JotPin.qml" \
-  'onClicked: root.closeFile(modelData.path)' \
+  'onClicked: root.closeFile(fileTab.notePath)' \
   'tab close controls remove the selected file'
 assert_absent "$ROOT_DIR/JotPin.qml" \
   'enabled: root.openFiles.length > 1' \

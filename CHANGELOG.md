@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-11
+
+- Wait for an explicit choice before loading remote images on first install and
+  when upgrading a profile that may have enabled previews automatically.
+- Skip selection and spelling geometry work when there is nothing to draw.
+- Speed up typing and Backspace in notes with tables, and reduce the time
+  for long Markdown previews to finish styling after an edit.
+- Refresh the offline US English dictionary to the February 2026 ESDB release.
+- Use the public Omarchy session-lock state when it is available.
+- Update the bundled GDScript highlighter and Markdown HTML serializer.
+
 ## [1.0.1] - 2026-11-22
 
 - Keep Side and Window presentations floating with bundled Hyprland rules.

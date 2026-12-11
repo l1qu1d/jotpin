@@ -29,6 +29,9 @@ ShellRoot {
     highlightWorker.sendMessage({type: "highlight", key: "python",
       code: "messafe = \"Markdown stays simple.\"\nprint(message)",
       language: "python", dark: true})
+    highlightWorker.sendMessage({type: "highlight", key: "gdscript",
+      code: "extends Node\nfunc _ready():\n    print(\"hello\")",
+      language: "gd", dark: true})
     spellWorker.sendMessage({type: "init", personalWords: []})
   }
 
@@ -45,15 +48,19 @@ ShellRoot {
         message.markup.indexOf("messafe") >= 0 &&
         message.markup.indexOf("Markdown stays simple.") >= 0 &&
         message.markup.indexOf("print") >= 0
+      var gdscriptValid = message.key === "gdscript" &&
+        message.markup.indexOf('<font color="#ff7ab2">extends</font> Node<br/>') >= 0 &&
+        message.markup.indexOf('<font color="#82d2ce">_ready</font>') >= 0 &&
+        message.markup.indexOf('&nbsp;&nbsp;&nbsp;&nbsp;print(') >= 0
       if (message.type !== "highlighted" ||
-          (!javascriptValid && !pythonValid)) {
+          (!javascriptValid && !pythonValid && !gdscriptValid)) {
         console.error("VENDOR_FAIL: Highlight.js bundle returned an unexpected result: " +
           JSON.stringify(message))
         Qt.quit()
         return
       }
       highlightPassCount++
-      if (highlightPassCount === 2 && spellingPassed) {
+      if (highlightPassCount === 3 && spellingPassed) {
         console.log("VENDOR_PASS: offline language bundles initialized")
         Qt.quit()
       }
@@ -140,7 +147,8 @@ ShellRoot {
             elapsedMs: elapsed,
             uiHeartbeats: spellingHeartbeatCount
           }))
-          spellingSource = "Before prose.\n```js\nfencedwurd\n```\n" +
+          spellingSource = "Codebase. Tokenize influencer and neurodiversity.\n" +
+            "That’s prose.\n```js\nfencedwurd\n```\n" +
             "After mispelled."
           spellingPhase = 2
           spellWorker.sendMessage({type: "check", requestId: 3,
@@ -148,7 +156,15 @@ ShellRoot {
           return
         }
         if (spellingPhase === 2) {
+          var checkedModernWords = ["Codebase", "Tokenize", "influencer", "neurodiversity"]
+            .every(function(word) {
+              return message.candidates.some(function(candidate) {
+                return candidate.word === word
+              })
+            })
           if (message.requestId !== 3 || !metrics.fullScan ||
+              !checkedModernWords ||
+              message.misspellings.length !== 1 || wrongMisspelling ||
               message.candidates.some(function(candidate) {
                 return candidate.word === "fencedwurd"
               })) {
@@ -178,7 +194,7 @@ ShellRoot {
         }
         spellHeartbeatTimer.stop()
         spellingPassed = true
-        if (highlightPassCount === 2) {
+        if (highlightPassCount === 3) {
           console.log("VENDOR_PASS: offline language bundles initialized")
           Qt.quit()
         }

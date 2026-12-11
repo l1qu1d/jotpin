@@ -46,8 +46,8 @@ run_profile() {
 check_disk() {
   node -e 'const fs=require("node:fs"), assert=require("node:assert/strict");
     const data=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
-    assert.equal(data.showRemoteImages, process.argv[2] === "true");
-    assert.equal(data.remoteImageOnboardingSeen, true);
+    assert.equal(data.version, 11);
+    assert.equal(data.showRemoteImages, JSON.parse(process.argv[2]));
     if (process.argv[3]) assert.equal(data.fileTabRows, Number(process.argv[3]));' \
     "$TEST_TMP_DIR/$1/.local/state/jotpin/settings.json" "$2" "${3:-}"
 }
@@ -57,15 +57,31 @@ run_profile restoredOn keep
 run_profile turnOff turnOff
 check_disk turnOff false
 run_profile restoredOff turnOff
-run_profile dismiss dismiss
-check_disk dismiss true
-run_profile restoredOn dismiss
 run_profile close close
+check_disk close null
+run_profile keep close
 check_disk close true
-run_profile restoredOn close
-mkdir -p "$TEST_TMP_DIR/legacy/.local/state/jotpin"
-printf '%s\n' '{"version":10,"fileTabRows":4}' > "$TEST_TMP_DIR/legacy/.local/state/jotpin/settings.json"
-run_profile legacy legacy
-check_disk legacy true 4
+run_profile hostClose hostClose
+check_disk hostClose null
+seed_legacy() {
+  mkdir -p "$TEST_TMP_DIR/$1/.local/state/jotpin"
+  printf '%s\n' "$2" > "$TEST_TMP_DIR/$1/.local/state/jotpin/settings.json"
+}
+seed_legacy legacy '{"version":10,"fileTabRows":4}'
+run_profile close legacy
+check_disk legacy null 4
+seed_legacy oldOn '{"version":10,"showRemoteImages":true,"remoteImageOnboardingSeen":true}'
+run_profile turnOff oldOn
+check_disk oldOn false
+run_profile restoredOff oldOn
+seed_legacy oldOff '{"version":10,"showRemoteImages":false,"remoteImageOnboardingSeen":true}'
+run_profile restoredOff oldOff
+check_disk oldOff false
+seed_legacy oldPending '{"version":10,"showRemoteImages":true,"remoteImageOnboardingSeen":false}'
+run_profile close oldPending
+check_disk oldPending null
+seed_legacy malformed '{"version":11,"showRemoteImages":"yes"}'
+run_profile close malformed
+check_disk malformed null
 run_profile switch switch
 check_disk switch true

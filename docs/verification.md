@@ -27,6 +27,16 @@ bash tests/run.sh render
 bash tests/isolated_persistence_regression.sh
 ```
 
+Run `node tests/qml_lint.cjs` for the QML lint stage alone. It checks all
+top-level QML files, including the legacy renderer. The runner maps Omarchy’s
+installed Commons and Ui modules into the same `qs` namespace that Quickshell
+provides at runtime. A deliberately invalid member in each disposable copy
+must produce a diagnostic, so a skipped type-analysis pass fails CI.
+Omarchy declares its theme groups as generic objects. For missing-member warnings on those exact
+expressions, the runner reads the reported property from the installed host
+in an isolated offscreen process. An absent property or any other warning
+fails the check.
+
 Choose the relevant command above; do not run them all by default. One passing
 full suite on unchanged final source satisfies validation, deployment, and
 completion requirements. Repeat checks only after relevant changes, failures,

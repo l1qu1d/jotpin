@@ -18,49 +18,36 @@ external service while running.
 
 ## Bundled spellcheck
 
-JotPin's generated spellcheck worker includes `nspell` 2.1.5 and
-`dictionary-en` 4.0.0. The dictionary supplies the English (US) Hunspell data.
-The worker runs locally and does not contact an operating-system spelling
-service or a network service.
+The local spellcheck worker bundles `nspell` with its `is-buffer` dependency
+and the English (US) Hunspell dictionary from the English Speller Database
+(ESDB).
 
-- `nspell` is distributed under the MIT License. The complete notice is in
-  `vendor/licenses/nspell-MIT.txt`.
-- `nspell` includes `is-buffer`, distributed under the MIT License. The
-  complete notice is in `vendor/licenses/is-buffer-MIT.txt`.
-- `dictionary-en` is distributed under the MIT and BSD terms included in
-  `vendor/licenses/dictionary-en-MIT-BSD.txt`.
+- [`nspell` MIT license](vendor/licenses/nspell-MIT.txt)
+- [`is-buffer` MIT license](vendor/licenses/is-buffer-MIT.txt)
+- [ESDB US English dictionary license and attribution](vendor/licenses/esdb-en-US.txt)
 
 ## Bundled syntax highlighting
 
-JotPin's generated syntax worker includes Highlight.js 11.12.0 and the
-`@exercism/highlightjs-gdscript` 0.0.1 language definition. Only JotPin's
-curated language set is registered; unknown fenced-code language names remain
-readable plain code.
+The syntax worker bundles Highlight.js and the `@exercism/highlightjs-gdscript`
+language definition.
 
-- Highlight.js is distributed under the BSD 3-Clause License. The complete
-  notice is in `vendor/licenses/highlight.js-BSD-3-Clause.txt`.
-- The GDScript package's distributed license text is included unchanged in
-  `vendor/licenses/highlightjs-gdscript-MIT.txt`.
+- [Highlight.js BSD 3-Clause license](vendor/licenses/highlight.js-BSD-3-Clause.txt)
+- The GDScript package's npm metadata lists MIT and its license file contains
+  BSD 3-Clause text. [GDScript package license](vendor/licenses/highlightjs-gdscript.txt)
 
 ## Bundled Markdown parser
 
-JotPin's generated Markdown worker includes micromark 4.0.3,
-micromark-extension-gfm 3.0.0, mdast-util-from-markdown 2.1.0,
-mdast-util-gfm 3.1.0, mdast-util-to-hast 13.2.2,
-hast-util-sanitize 5.0.2, and hast-util-to-html 9.0.6 with their
-unified/syntax-tree utility dependencies. The worker parses locally, sanitizes
-the generated structural HTML, and sends it with a compact, source-positioned
-syntax tree to QML; it does not contact a network service.
+The local Markdown worker bundles micromark, mdast and hast packages, and
+their utility dependencies. Each bundled package is listed alongside its
+upstream license text. [Markdown dependency notices](vendor/licenses/markdown-dependencies.txt)
 
-These packages and their bundled utility dependencies are distributed under
-the MIT License. Their shared complete notice is in
-`vendor/licenses/micromark-mdast-MIT.txt`.
+The version inventory records the ESDB release and npm packages that contribute
+to each worker. [Bundled versions](vendor/VERSIONS.json)
 
-Exact bundled versions are recorded in `vendor/VERSIONS.json`. Maintainers can
-reproduce the generated workers from the pinned dependencies with:
+Build the workers with Node.js 26.14.0 and `unzip`.
 
 ```bash
-npm ci --prefix scripts/vendor
+npm ci --ignore-scripts --prefix scripts/vendor
 node scripts/build_vendor_bundles.mjs
 node scripts/build_markdown_bundle.mjs
 ```

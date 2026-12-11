@@ -80,15 +80,15 @@ from the Apps list.
   undoable edit.
 - Resize Preview images from any corner without changing their aspect ratio.
   Images stay on their own display row with their alt text beneath them, even
-  when the Markdown places them beside prose. Relative image paths resolve from the active note, and failed
-  images remain visible as editable text instead of disappearing. Remote HTTP(S)
-  images load when their preview first comes into view and show a spinner while
-  loading. Each remote download is limited to 5 MiB and 10 seconds. Viewing a
-  remote image connects to its host, even in an imported note. On a fresh
-  install, JotPin asks once while keeping the editor usable; remote previews
-  are on by default, with no prompt per image. Turn off **Settings → Show
-  remote images** to stop and hide remote previews without affecting local
-  images. You can also switch to Raw mode before opening an untrusted note.
+  when the Markdown places them beside prose. Relative image paths resolve from
+  the active note. Failed images remain visible as editable text. Each remote
+  download is limited to 5 MiB and 10 seconds. Viewing a remote image contacts
+  its host, even in an imported note. JotPin waits for your choice before
+  loading remote images when they come into view. Choose **Allow remote images** or **Keep off**. Closing JotPin leaves
+  the choice pending for next time. Upgrades keep a saved off preference and
+  ask again if the old settings could have enabled previews automatically.
+  Change your choice in **Settings → Show remote images**. Local images
+  work with either setting.
 - Highlight fenced code locally with 31 bundled grammars, including Dart; the
   complete canonical names and accepted aliases are listed under
   [Supported fenced-code languages](#supported-fenced-code-languages).
@@ -385,10 +385,10 @@ They do not require runtime tests or a shell restart.
 - [`NativeMarkdownDisplay.qml`](NativeMarkdownDisplay.qml) is the production
   Markdown renderer and owns source mapping, caret and selection geometry,
   tables, images, and fenced-code layout. [`MarkdownDisplay.qml`](MarkdownDisplay.qml)
-  is retained only as the retired renderer oracle.
+  and its [HTML entity table](HtmlEntities.js) are retained for legacy renderer tests.
 - [`EditorModel.js`](EditorModel.js), [`SpellcheckModel.js`](SpellcheckModel.js),
-  [`SyntaxHighlight.js`](SyntaxHighlight.js), and [`HtmlEntities.js`](HtmlEntities.js)
-  contain pure editing, spelling, language-normalization, and entity helpers.
+  and [`SyntaxHighlight.js`](SyntaxHighlight.js) contain the editing, spelling,
+  and language-normalization helpers.
 - [`markdown/`](markdown/), [`syntax/`](syntax/), and [`spellcheck/`](spellcheck/)
   contain the committed offline parser, highlighting, and spelling workers.
 - [`HostIntegration.qml`](HostIntegration.qml), [`hypr/`](hypr/),

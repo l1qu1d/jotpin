@@ -36,6 +36,7 @@ run_headless() (
   export HOME="$suite_tmp_dir/home" XDG_CONFIG_HOME="$suite_tmp_dir/config" \
     XDG_STATE_HOME="$suite_tmp_dir/state" XDG_CACHE_HOME="$suite_tmp_dir/cache" \
     XDG_DATA_HOME="$suite_tmp_dir/data" XDG_RUNTIME_DIR="$suite_tmp_dir/runtime"
+  node "$ROOT_DIR/tests/qml_lint.cjs"
   node "$ROOT_DIR/tests/qt_contract_gate.test.cjs"
   node "$ROOT_DIR/tests/native_report_gate.test.cjs"
   node "$ROOT_DIR/tests/marketplace_packaging_regression.cjs"
@@ -52,6 +53,7 @@ run_headless() (
   bash "$ROOT_DIR/tests/jotpin_list_return_regression.sh"
   bash "$ROOT_DIR/tests/native_markdown_parity.sh"
   bash "$ROOT_DIR/tests/native_markdown_performance.sh"
+  bash "$ROOT_DIR/tests/jotpin_typing_performance.sh"
   bash "$ROOT_DIR/tests/startup_regression.sh"
   bash "$ROOT_DIR/tests/remote_image_preferences_regression.sh"
   bash "$ROOT_DIR/tests/isolated_persistence_regression.sh"

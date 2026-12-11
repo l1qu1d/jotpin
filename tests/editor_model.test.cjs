@@ -562,6 +562,16 @@ equal(
   "the contextual toolbar stays hidden at the table's outer end boundary"
 )
 const surroundedTableSource = "Before\n\n" + tableSource + "\n\nAfter"
+for (const newline of ["\n", "\r\n"]) {
+  const note = ["A | literal pipe", "", "| Header |", "| --- |",
+    "one-column body without a pipe", "another plain row", " \t ", "ordinary prose",
+    "", tableSource.replace(/\n/g, newline)].join(newline)
+  const bodyPosition = note.indexOf("another plain row")
+  assert.equal(model.tableToolbarState(note, bodyPosition, false).rowIndex, 2)
+  assert.equal(model.tableToolbarState(note, note.indexOf("ordinary prose"), false).active, false)
+  assert.equal(model.tableToolbarState(note, note.indexOf("Header"), false).rowIndex, 0)
+}
+pass("table lookup skips separate prose and retains single-column rows with LF and CRLF")
 equal(
   model.tableToolbarState(surroundedTableSource,
     surroundedTableSource.indexOf(tableSource) - 1, false),

@@ -321,7 +321,10 @@ run_tab_state() {
   [[ "$(<"$TEST_TAB_STATE_SECOND")" == B\ editor-state\ line\ 0* ]] || \
     fail "second tab did not save its final source"
   printf '%s\n' 'PASS: per-tab editor state persisted both notes without mixing bytes'
-  run_stage tab-state-restore "" "$TEST_TAB_STATE_FIRST"
+  local expected_raw_scroll
+  expected_raw_scroll="$(sed -n 's/.*PERSIST_RAW_SCROLL: //p' "$TEST_TMP_DIR/tab-state-prepare.log")"
+  [[ "$expected_raw_scroll" =~ ^[0-9]+([.][0-9]+)?$ ]] || fail "missing Raw scroll measurement"
+  JOTPIN_TEST_RAW_SCROLL="$expected_raw_scroll" run_stage tab-state-restore "" "$TEST_TAB_STATE_FIRST"
   jq --arg first "$TEST_TAB_STATE_FIRST" \
     '(.files[] | select(.path == $first) | .past[-1].inserted) = "stale"' \
     "$editor_states_path" >"$editor_states_path.tmp"
@@ -563,8 +566,8 @@ jq '.version = 6 | .shortcuts.maximize = "F11" | .spellcheck.enabled = false' \
   "$session_settings_path" >"$session_settings_path.tmp"
 mv -- "$session_settings_path.tmp" "$session_settings_path"
 run_stage shortcut-migrate
-[[ "$(jq -r '.version' "$session_settings_path")" == "10" ]] || \
-  fail "settings migration did not persist schema version 10"
+[[ "$(jq -r '.version' "$session_settings_path")" == "11" ]] || \
+  fail "settings migration did not persist schema version 11"
 [[ "$(jq -r '.shortcuts.maximize' "$session_settings_path")" == "Ctrl+F" ]] || \
   fail "shortcut migration did not persist Ctrl+F for Expand/Restore"
 [[ "$(jq -r '.spellcheck.enabled' "$session_settings_path")" == "true" ]] || \

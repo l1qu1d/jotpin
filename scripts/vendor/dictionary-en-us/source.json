@@ -1,0 +1,13 @@
+{
+  "name": "ESDB en_US",
+  "version": "2026.02.25",
+  "archive": {
+    "url": "https://github.com/en-wl/wordlist/releases/download/rel-2026.02.25/hunspell-en_US-2026.02.25.zip",
+    "sha256": "ac8e73310e951d88c52c2cf2ba54ceaca34f8486a81630ac8a75dc5f931179f9"
+  },
+  "sha256": {
+    "en_US.aff": "526e1dc32d1c0e8806dd72809c017b5546f2104b08b9424a4c47311aca526cca",
+    "en_US.dic": "ab012ae86ce4b46b60db5b150869288de9c4a87bc747911764e582125b1b961e",
+    "esdb-en-US.txt": "d63c711523fc9504fb71e1278489c6d7bb8cafcba75158c107cd17844955470f"
+  }
+}

@@ -1,39 +1,37 @@
 #!/usr/bin/env node
 
-import {mkdirSync, readFileSync, unlinkSync, writeFileSync} from "node:fs"
-import {createRequire} from "node:module"
-import {dirname, resolve} from "node:path"
-import {fileURLToPath} from "node:url"
+import {mkdirSync, readFileSync, writeFileSync} from "node:fs"
+import {resolve} from "node:path"
+import {bundleWorker, packageVersions, replaceExactlyOnce, root,
+  writeLicense, writeVersions} from "./vendor/build-support.mjs"
 
-const scriptDirectory = dirname(fileURLToPath(import.meta.url))
-const root = resolve(scriptDirectory, "..")
-const buildDirectory = resolve(scriptDirectory, "vendor")
-const require = createRequire(resolve(buildDirectory, "package.json"))
-const {buildSync} = require("esbuild")
 const outputDirectory = resolve(root, "markdown")
-const temporaryBundle = resolve(outputDirectory, ".MarkdownParser.js.tmp")
 const workerPath = resolve(outputDirectory, "MarkdownParserWorker.js")
 
-mkdirSync(outputDirectory, {recursive: true})
-buildSync({
-  entryPoints: [resolve(buildDirectory, "markdown-entry.mjs")],
-  outfile: temporaryBundle,
-  bundle: true,
-  format: "iife",
-  globalName: "JotPinMarkdownParser",
-  platform: "browser",
+let editMapPatched = false
+const markdown = await bundleWorker("markdown-entry.mjs", "JotPinMarkdownParser", {
   // Prefer packages' worker exports. In particular, this keeps the named
   // character decoder from selecting its DOM implementation (`document` is
   // unavailable in QML WorkerScript).
   conditions: ["worker"],
-  // Qt 6's QML JavaScript engine supports ES2015. Asking esbuild for ES5 is
-  // both unnecessary and unsupported for parts of the unified/micromark
-  // dependency graph.
-  target: "es2015",
-  minify: true,
-  legalComments: "none",
-  charset: "utf8"
+  plugins: [{
+    name: "micromark-edit-map",
+    setup(build) {
+      build.onLoad({filter: /[\\/]micromark-util-edit-map[\\/]index\.js$/}, ({path}) => {
+        // The reverse edit pass already leaves the unchanged prefix in the
+        // dense event array. Append the edited tail in the same order.
+        // Repeated prefix copies during container closure scale quadratically.
+        const contents = replaceExactlyOnce(readFileSync(path, "utf8"),
+          "    vecs.push(events.slice());\n    events.length = 0;\n", "",
+          "micromark edit map prefix")
+        editMapPatched = true
+        return {contents, loader: "js"}
+      })
+    }
+  }]
 })
+if (!editMapPatched || markdown.packages.get("micromark-util-edit-map")?.version !== "1.0.0")
+  throw new Error("Review the edit map optimization for this version of micromark-util-edit-map")
 
 function unicodePunctuationAndSymbolClass() {
   const matches = /[\p{P}\p{S}]/u
@@ -56,13 +54,11 @@ function unicodePunctuationAndSymbolClass() {
     : escapeCode(range[0]) + "-" + escapeCode(range[1])).join("") + "]"
 }
 
-let bundle = readFileSync(temporaryBundle, "utf8")
-unlinkSync(temporaryBundle)
 // QJSEngine accepts Unicode regexes but not Unicode property escapes. The
 // upstream micromark predicate converts one UTF-16 code unit with
 // String.fromCharCode, so an exact generated BMP class preserves its behavior.
-bundle = bundle.replaceAll("\\\\p{P}|\\\\p{S}",
-  unicodePunctuationAndSymbolClass())
+const bundle = replaceExactlyOnce(markdown.bundle, "\\\\p{P}|\\\\p{S}",
+  unicodePunctuationAndSymbolClass(), "micromark punctuation Qt rewrite")
 const worker = `var JOTPIN_MARKDOWN_PARSER_BUNDLE = ${JSON.stringify(bundle)}
 var jotpinMarkdownParserEngine = null
 
@@ -101,5 +97,24 @@ WorkerScript.onMessage = function(message) {
   }
 }
 `
+
+// Group byte-identical license texts while preserving upstream attribution.
+const licenseGroups = new Map()
+for (const [name, {version, license}] of markdown.packages) {
+  const contents = license.toString("base64")
+  if (!licenseGroups.has(contents)) licenseGroups.set(contents, [])
+  licenseGroups.get(contents).push(`${name}@${version}`)
+}
+const licenseSections = []
+for (const [contents, packages] of licenseGroups) {
+  licenseSections.push(Buffer.from(`\n${packages.join("\n")}\n\n`),
+    Buffer.from(contents, "base64"), Buffer.from("\n"))
+}
+writeLicense("markdown-dependencies.txt", Buffer.concat([
+  Buffer.from("License notices for dependencies bundled in MarkdownParserWorker.js\n"),
+  ...licenseSections
+]))
+mkdirSync(outputDirectory, {recursive: true})
 writeFileSync(workerPath, worker)
+writeVersions({markdown: packageVersions(markdown.packages)})
 console.log(`${workerPath} ${Buffer.byteLength(worker)} bytes`)

@@ -17,10 +17,12 @@ fail() {
 
 mkdir -m 700 -p -- "$TEST_BIN"
 
-for command in omarchy-shell pgrep; do
-  printf '%s\n' '#!/usr/bin/env bash' 'exit 1' > "$TEST_BIN/$command"
-  chmod +x "$TEST_BIN/$command"
-done
+printf '%s\n' '#!/usr/bin/env bash' 'exit 1' > "$TEST_BIN/omarchy-shell"
+cat > "$TEST_BIN/pgrep" <<'PGREP'
+#!/usr/bin/env bash
+[[ "$1" == "-x" && "$2" == "${JOTPIN_TEST_ACTIVE_PROCESS:-}" ]]
+PGREP
+chmod +x "$TEST_BIN/omarchy-shell" "$TEST_BIN/pgrep"
 
 cat > "$TEST_BIN/omarchy" <<'OMARCHY'
 #!/usr/bin/env bash
@@ -101,25 +103,33 @@ run_installer() {
 
 readonly FREE_HOME="$TEST_TMP_DIR/free-home"
 prepare_home "$FREE_HOME" parent
+if JOTPIN_TEST_ACTIVE_PROCESS=qs run_installer "$FREE_HOME" free 2>"$TEST_TMP_DIR/blocked.log"; then
+  fail 'deployment proceeded while Quickshell was running as qs'
+fi
+rg -Fq 'a Quickshell process is running' "$TEST_TMP_DIR/blocked.log" ||
+  fail 'deployment failed without identifying the active Quickshell process'
+[[ ! -e "$FREE_HOME/.config/omarchy/plugins/dev.jotpin" ]] ||
+  fail 'blocked deployment wrote plugin files'
 run_installer "$FREE_HOME" free
 
 readonly FREE_INSTALL_DIR="$FREE_HOME/.config/omarchy/plugins/dev.jotpin"
-for file in manifest.json EditorModel.js HtmlEntities.js SpellcheckModel.js \
+for file in manifest.json EditorModel.js SpellcheckModel.js \
     SyntaxHighlight.js JotPin.qml JotPinButton.qml HostIntegration.qml \
     NativeMarkdownDisplay.qml BoundedRemotePreview.qml README.md PORTING.md LICENSE \
     THIRD_PARTY_NOTICES.md welcome.md; do
   cmp -s "$ROOT_DIR/$file" "$FREE_INSTALL_DIR/$file" || \
     fail "installed plugin file differs: $file"
 done
+[[ ! -e "$FREE_INSTALL_DIR/HtmlEntities.js" ]] || fail 'installed the legacy renderer entity table'
 for file in markdown/MarkdownParserWorker.js spellcheck/SpellcheckWorker.mjs \
     spellcheck/DictionaryPart1.mjs spellcheck/DictionaryPart2.mjs \
     syntax/HighlightWorker.js \
     vendor/VERSIONS.json vendor/licenses/nspell-MIT.txt \
     vendor/licenses/is-buffer-MIT.txt \
-    vendor/licenses/dictionary-en-MIT-BSD.txt \
+    vendor/licenses/esdb-en-US.txt \
     vendor/licenses/highlight.js-BSD-3-Clause.txt \
-    vendor/licenses/highlightjs-gdscript-MIT.txt \
-    vendor/licenses/micromark-mdast-MIT.txt; do
+    vendor/licenses/highlightjs-gdscript.txt \
+    vendor/licenses/markdown-dependencies.txt; do
   cmp -s "$ROOT_DIR/$file" "$FREE_INSTALL_DIR/$file" || \
     fail "installed bundled language asset differs: $file"
 done

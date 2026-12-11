@@ -1,6 +1,7 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import qs.Commons
-import qs.Ui
 import "HtmlEntities.js" as HtmlEntities
 import "SyntaxHighlight.js" as SyntaxHighlight
 
@@ -65,7 +66,7 @@ Item {
   property string mouseClickKey: ""
   property double mouseClickTimestamp: 0
   readonly property int mouseDoubleClickInterval: Math.max(1,
-    Number(Qt.styleHints.mouseDoubleClickInterval) || 400)
+    Number(Application.styleHints.mouseDoubleClickInterval) || 400)
   property var blocks: []
   property var referenceDefinitions: ({})
   property string referenceDefinitionsKey: "{}"
@@ -142,7 +143,7 @@ Item {
     var code = String(block.text || "")
     if (!language || !SyntaxHighlight.hasLanguage(language)) return ""
     var hash = 2166136261
-    for (var index = 0; index < code.length; index++) {
+    for (let index = 0; index < code.length; index++) {
       hash ^= code.charCodeAt(index)
       hash = ((hash << 1) + (hash << 4) + (hash << 7) +
         (hash << 8) + (hash << 24)) >>> 0
@@ -196,7 +197,7 @@ Item {
     if (codeHighlightWorker.ready) {
       codeHighlightWorker.sendMessage(request)
     } else {
-      var queued = Object.assign({}, root.codeHighlightQueued)
+      const queued = Object.assign({}, root.codeHighlightQueued)
       queued[key] = request
       root.codeHighlightQueued = queued
     }
@@ -206,7 +207,7 @@ Item {
     var deferred = root.codeHighlightDeferred || ({})
     root.codeHighlightDeferred = ({})
     var slots = Object.keys(deferred)
-    for (var index = 0; index < slots.length; index++)
+    for (let index = 0; index < slots.length; index++)
       root.dispatchCodeHighlightRequest(deferred[slots[index]])
   }
 
@@ -215,7 +216,7 @@ Item {
     var queued = root.codeHighlightQueued || ({})
     root.codeHighlightQueued = ({})
     var keys = Object.keys(queued)
-    for (var index = 0; index < keys.length; index++)
+    for (let index = 0; index < keys.length; index++)
       codeHighlightWorker.sendMessage(queued[keys[index]])
   }
 
@@ -378,10 +379,10 @@ Item {
     var definitions = {}
     var fenceMarker = ""
     var fenceLength = 0
-    for (var index = 0; index < lines.length; index++) {
-      var line = String(lines[index] || "")
+    for (let index = 0; index < lines.length; index++) {
+      const line = String(lines[index] || "")
       if (fenceMarker !== "") {
-        var closingFence = new RegExp(
+        const closingFence = new RegExp(
           "^ {0,3}" + fenceMarker + "{" + fenceLength + ",}\\s*$")
         if (closingFence.test(line)) {
           fenceMarker = ""
@@ -389,14 +390,14 @@ Item {
         }
         continue
       }
-      var openingFence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+      const openingFence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
       if (openingFence && !(openingFence[1].charAt(0) === "`" &&
           openingFence[2].indexOf("`") >= 0)) {
         fenceMarker = openingFence[1].charAt(0)
         fenceLength = openingFence[1].length
         continue
       }
-      var definition = root.referenceDefinitionForLine(lines[index])
+      const definition = root.referenceDefinitionForLine(lines[index])
       if (definition && definition.label !== "" &&
           definitions[definition.label] === undefined) {
         definitions[definition.label] = {
@@ -411,7 +412,7 @@ Item {
   function isEscapedSourcePosition(value, position) {
     var raw = String(value || "")
     var slashCount = 0
-    for (var index = position - 1;
+    for (let index = position - 1;
          index >= 0 && raw.charAt(index) === "\\"; index--) slashCount++
     return slashCount % 2 === 1
   }
@@ -423,17 +424,17 @@ Item {
     var target = ""
     var title = ""
     if (raw.charAt(index) === "<") {
-      var enclosedStart = ++index
+      const enclosedStart = ++index
       while (index < raw.length && raw.charAt(index) !== ">" &&
              raw.charAt(index) !== "\n") index++
       if (raw.charAt(index) !== ">") return null
       target = raw.slice(enclosedStart, index)
       index++
     } else {
-      var targetStart = index
-      var depth = 0
+      const targetStart = index
+      let depth = 0
       while (index < raw.length) {
-        var character = raw.charAt(index)
+        const character = raw.charAt(index)
         if (character === "\\" && index + 1 < raw.length) {
           index += 2
           continue
@@ -451,10 +452,10 @@ Item {
 
     while (index < raw.length && /[ \t\n]/.test(raw.charAt(index))) index++
     if (raw.charAt(index) !== ")") {
-      var opener = raw.charAt(index)
-      var closer = opener === "(" ? ")" : opener
+      const opener = raw.charAt(index)
+      const closer = opener === "(" ? ")" : opener
       if (opener !== "\"" && opener !== "'" && opener !== "(") return null
-      var titleStart = ++index
+      const titleStart = ++index
       while (index < raw.length && raw.charAt(index) !== closer) {
         if (raw.charAt(index) === "\\" && index + 1 < raw.length) index += 2
         else index++
@@ -475,21 +476,22 @@ Item {
     var codeRanges = root.codeSpanMatches(raw)
 
     function insideCode(position) {
-      for (var codeIndex = 0; codeIndex < codeRanges.length; codeIndex++) {
+      var codeIndex
+      for (codeIndex = 0; codeIndex < codeRanges.length; codeIndex++) {
         if (position >= codeRanges[codeIndex].start &&
             position < codeRanges[codeIndex].end) return true
       }
       return false
     }
 
-    for (var index = 0; index < raw.length; index++) {
-      var image = raw.charAt(index) === "!" && raw.charAt(index + 1) === "["
-      var open = image ? index + 1 : index
+    for (let index = 0; index < raw.length; index++) {
+      const image = raw.charAt(index) === "!" && raw.charAt(index + 1) === "["
+      const open = image ? index + 1 : index
       if (raw.charAt(open) !== "[" || insideCode(index) ||
           root.isEscapedSourcePosition(raw, index)) continue
 
-      var depth = 1
-      var close = open + 1
+      let depth = 1
+      let close = open + 1
       while (close < raw.length && depth > 0) {
         if (raw.charAt(close) === "\\" && close + 1 < raw.length) {
           close += 2
@@ -500,29 +502,30 @@ Item {
         close++
       }
       if (depth !== 0) continue
-      var labelEnd = close - 1
-      var label = raw.slice(open + 1, labelEnd)
-      var end = close
-      var target = ""
-      var title = ""
+      const labelEnd = close - 1
+      const label = raw.slice(open + 1, labelEnd)
+      let end = close
+      let target = ""
+      let title = ""
+      let definition
 
       if (raw.charAt(close) === "(") {
-        var destination = root.inlineDestinationAt(raw, close + 1)
+        const destination = root.inlineDestinationAt(raw, close + 1)
         if (!destination) continue
         target = destination.target
         title = destination.title
         end = destination.end
       } else if (raw.charAt(close) === "[") {
-        var referenceEnd = close + 1
+        let referenceEnd = close + 1
         while (referenceEnd < raw.length && raw.charAt(referenceEnd) !== "]") {
           if (raw.charAt(referenceEnd) === "\\" &&
               referenceEnd + 1 < raw.length) referenceEnd += 2
           else referenceEnd++
         }
         if (raw.charAt(referenceEnd) !== "]") continue
-        var referenceLabel = raw.slice(close + 1, referenceEnd)
+        let referenceLabel = raw.slice(close + 1, referenceEnd)
         if (referenceLabel === "") referenceLabel = label
-        var definition = root.referenceDefinitions[
+        definition = root.referenceDefinitions[
           root.normalizedReferenceLabel(referenceLabel)]
         if (definition === undefined) continue
         target = definition.target
@@ -550,10 +553,10 @@ Item {
     var matches = root.inlineLinkMatches(raw)
     var result = ""
     var sourceIndex = 0
-    for (var index = 0; index < matches.length; index++) {
-      var match = matches[index]
+    for (let index = 0; index < matches.length; index++) {
+      const match = matches[index]
       result += raw.slice(sourceIndex, match.start)
-      var replacement = root.finishPlainInline(match.label, tokens)
+      let replacement = root.finishPlainInline(match.label, tokens)
       if (rich) {
         replacement = match.image
           ? "<img src=\"" + root.escapeHtml(
@@ -580,7 +583,7 @@ Item {
     // Link labels can contain an escaped character or entity token, so token
     // restoration may reveal another token. Resolve those nested placeholders
     // without letting Markdown markup inside a protected span run again.
-    for (var pass = 0; pass <= tokens.length && /\u0000\d+\u0000/.test(restored);
+    for (let pass = 0; pass <= tokens.length && /\u0000\d+\u0000/.test(restored);
          pass++) {
       restored = restored.replace(/\u0000(\d+)\u0000/g,
         function(match, index) { return tokens[Number(index)] || "" })
@@ -634,25 +637,25 @@ Item {
         continue
       }
 
-      var openStart = index
+      const openStart = index
       while (index < raw.length && raw.charAt(index) === "`") index++
-      var runLength = index - openStart
-      var search = index
-      var matched = false
+      const runLength = index - openStart
+      let search = index
+      let matched = false
       while (search < raw.length) {
         if (raw.charAt(search) !== "`") {
           search++
           continue
         }
 
-        var closeStart = search
+        const closeStart = search
         while (search < raw.length && raw.charAt(search) === "`") search++
-        var closeLength = search - closeStart
+        const closeLength = search - closeStart
         if (closeLength !== runLength) continue
 
-        var rawContent = raw.slice(index, closeStart)
-        var trimStart = 0
-        var trimEnd = rawContent.length
+        const rawContent = raw.slice(index, closeStart)
+        let trimStart = 0
+        let trimEnd = rawContent.length
         if (rawContent.length >= 2 && rawContent.charAt(0) === " " &&
             rawContent.charAt(rawContent.length - 1) === " " &&
             !/^ +$/.test(rawContent)) {
@@ -688,8 +691,8 @@ Item {
     var matches = root.codeSpanMatches(raw)
     var result = ""
     var sourceIndex = 0
-    for (var index = 0; index < matches.length; index++) {
-      var match = matches[index]
+    for (let index = 0; index < matches.length; index++) {
+      const match = matches[index]
       result += raw.slice(sourceIndex, match.start)
       result += replacer(match)
       sourceIndex = match.end
@@ -732,7 +735,7 @@ Item {
     var mask = []
     var protectedRanges = root.codeSpanMatches(raw)
     var linkMatches = root.inlineLinkMatches(raw)
-    for (var linkIndex = 0; linkIndex < linkMatches.length; linkIndex++) {
+    for (let linkIndex = 0; linkIndex < linkMatches.length; linkIndex++) {
       protectedRanges.push({start: linkMatches[linkIndex].start,
         end: linkMatches[linkIndex].end})
     }
@@ -744,27 +747,32 @@ Item {
       // in the following `*italic*`, leaving italic's closing marker visible
       // in the source-to-render projection.
       if (mask[position]) return true
-      for (var rangeIndex = 0; rangeIndex < protectedRanges.length;
+      var rangeIndex
+      for (rangeIndex = 0; rangeIndex < protectedRanges.length;
            rangeIndex++) {
         if (position >= protectedRanges[rangeIndex].start &&
             position < protectedRanges[rangeIndex].end) return true
       }
       var slashCount = 0
-      for (var slash = position - 1;
+      var slash
+      for (slash = position - 1;
            slash >= 0 && raw.charAt(slash) === "\\"; slash--) slashCount++
       return slashCount % 2 === 1
     }
 
     function mark(start, length) {
-      for (var index = 0; index < length; index++) mask[start + index] = true
+      var index
+      for (index = 0; index < length; index++) mask[start + index] = true
     }
 
     function collect(pattern, openingOffset, openingLength,
                      contentCapture, closingLength) {
       var match
+      var open
+      var close
       while ((match = pattern.exec(raw)) !== null) {
-        var open = match.index + openingOffset(match)
-        var close = open + openingLength + match[contentCapture].length
+        open = match.index + openingOffset(match)
+        close = open + openingLength + match[contentCapture].length
         if (!protectedPosition(open) && !protectedPosition(close)) {
           mark(open, openingLength)
           mark(close, closingLength)
@@ -780,9 +788,11 @@ Item {
 
     function collectOuter(pattern, openingLength, closingLength) {
       var match
+      var open
+      var close
       while ((match = pattern.exec(raw)) !== null) {
-        var open = match.index
-        var close = match.index + match[0].length - closingLength
+        open = match.index
+        close = match.index + match[0].length - closingLength
         if (!protectedPosition(open) && !protectedPosition(close)) {
           mark(open, openingLength)
           mark(close, closingLength)
@@ -809,7 +819,7 @@ Item {
   function visiblePlainSourceSlice(value, start, end, delimiterMask) {
     var raw = String(value || "")
     var result = ""
-    for (var index = Math.max(0, Number(start) || 0);
+    for (let index = Math.max(0, Number(start) || 0);
          index < Math.min(raw.length, Number(end) || 0); index++) {
       if (!delimiterMask[index]) result += raw.charAt(index)
     }
@@ -907,19 +917,19 @@ Item {
     var delimiterMask = entry.mask
     var result = ""
     var sourceIndex = 0
-    for (var index = 0; index < matches.length; index++) {
-      var match = matches[index]
+    for (let index = 0; index < matches.length; index++) {
+      const match = matches[index]
       if (match.start >= position) break
       result += root.visiblePlainSourceSlice(raw, sourceIndex,
         Math.min(match.start, position), delimiterMask)
 
       if (position <= match.end) {
-        var contentEnd = Math.min(position, match.closeStart)
-        var sourceContentLength = Math.max(0,
+        const contentEnd = Math.min(position, match.closeStart)
+        const sourceContentLength = Math.max(0,
           contentEnd - match.contentStart)
-        var renderedContentEnd = Math.min(
+        const renderedContentEnd = Math.min(
           match.trimEnd, sourceContentLength)
-        var contentPrefix = renderedContentEnd > match.trimStart
+        const contentPrefix = renderedContentEnd > match.trimStart
           ? match.rawContent.slice(match.trimStart, renderedContentEnd)
           : ""
         if (contentPrefix !== "") {
@@ -1008,12 +1018,13 @@ Item {
   function preserveRichTextSpaceRuns(value) {
     var html = String(value || "")
     var parts = html.split(/(<[^>]*>)/g)
-    for (var partIndex = 0; partIndex < parts.length; partIndex++) {
+    for (let partIndex = 0; partIndex < parts.length; partIndex++) {
       if (parts[partIndex].charAt(0) === "<") continue
       parts[partIndex] = parts[partIndex].replace(/ {2,}/g,
         function(run) {
           var preserved = " "
-          for (var index = 1; index < run.length; index++)
+          var index
+          for (index = 1; index < run.length; index++)
             preserved += "&#160;"
           return preserved
         })
@@ -1053,12 +1064,12 @@ Item {
     var escaped = false
     var codeRunLength = 0
     var linkDestinationDepth = 0
-    for (var index = 0; index < row.length; index++) {
-      var character = row.charAt(index)
+    for (let index = 0; index < row.length; index++) {
+      const character = row.charAt(index)
       if (character === "`" && !escaped) {
-        var runStart = index
+        const runStart = index
         while (index + 1 < row.length && row.charAt(index + 1) === "`") index++
-        var runLength = index - runStart + 1
+        const runLength = index - runStart + 1
         if (codeRunLength === 0) codeRunLength = runLength
         else if (codeRunLength === runLength) codeRunLength = 0
         current += row.slice(runStart, index + 1)
@@ -1098,7 +1109,7 @@ Item {
   function isTableSeparator(value) {
     var cells = root.splitTableRow(value)
     if (cells.length < 1) return false
-    for (var index = 0; index < cells.length; index++) {
+    for (let index = 0; index < cells.length; index++) {
       if (!/^:?-{3,}:?$/.test(cells[index])) return false
     }
     return true
@@ -1114,9 +1125,9 @@ Item {
   function tableAlignments(separator) {
     var cells = root.splitTableRow(separator)
     var alignments = []
-    for (var index = 0; index < cells.length; index++) {
-      var left = cells[index].charAt(0) === ":"
-      var right = cells[index].charAt(cells[index].length - 1) === ":"
+    for (let index = 0; index < cells.length; index++) {
+      const left = cells[index].charAt(0) === ":"
+      const right = cells[index].charAt(cells[index].length - 1) === ":"
       alignments.push(left && right ? "center" : right ? "right" : "left")
     }
     return alignments
@@ -1127,7 +1138,7 @@ Item {
     var match = /^(\s*)([-+*]|\d+[.)])[ \t]+(.*)$/.exec(raw)
     var incomplete = false
     if (!match && allowIncomplete) {
-      var incompleteMatch = /^(\s*)([-+*]|\d+[.)])$/.exec(raw)
+      const incompleteMatch = /^(\s*)([-+*]|\d+[.)])$/.exec(raw)
       if (incompleteMatch) {
         match = [incompleteMatch[0], incompleteMatch[1],
           incompleteMatch[2], ""]
@@ -1184,7 +1195,7 @@ Item {
 
   function tableMetrics(rows) {
     var columnCount = 0
-    for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+    for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
       columnCount = Math.max(columnCount, rows[rowIndex].length)
     }
 
@@ -1192,9 +1203,9 @@ Item {
     var cellPadding = Style.space(7)
     var totalCellPadding = cellPadding * 2
     var characterWidth = root.bodyPixelSize * 0.62
-    for (var column = 0; column < columnCount; column++) {
-      var longest = 1
-      for (var row = 0; row < rows.length; row++) {
+    for (let column = 0; column < columnCount; column++) {
+      let longest = 1
+      for (let row = 0; row < rows.length; row++) {
         if (rows[row][column] !== undefined) {
           longest = Math.max(longest, String(rows[row][column]).length)
         }
@@ -1207,18 +1218,18 @@ Item {
     var available = Math.max(1, root.width - root.horizontalPadding * 2)
     var total = widths.reduce(function(sum, width) { return sum + width }, 0)
     if (total > available) {
-      var scale = available / total
-      for (var scaled = 0; scaled < widths.length; scaled++) {
+      const scale = available / total
+      for (let scaled = 0; scaled < widths.length; scaled++) {
         widths[scaled] = Math.max(Style.space(62), Math.floor(widths[scaled] * scale))
       }
     }
 
     var rowHeights = []
-    for (var heightRow = 0; heightRow < rows.length; heightRow++) {
-      var maxRequiredHeight = root.bodyLineAdvance()
-      for (var heightColumn = 0; heightColumn < columnCount; heightColumn++) {
-        var cellText = rows[heightRow][heightColumn] || ""
-        var usable = Math.max(1, widths[heightColumn] - totalCellPadding)
+    for (let heightRow = 0; heightRow < rows.length; heightRow++) {
+      let maxRequiredHeight = root.bodyLineAdvance()
+      for (let heightColumn = 0; heightColumn < columnCount; heightColumn++) {
+        const cellText = rows[heightRow][heightColumn] || ""
+        const usable = Math.max(1, widths[heightColumn] - totalCellPadding)
         maxRequiredHeight = Math.max(maxRequiredHeight,
           root.tableCellRequiredHeight(cellText, usable, heightRow === 0))
       }
@@ -1234,7 +1245,7 @@ Item {
     var index = 0
     var lineOffsets = []
     var sourceOffset = 0
-    for (var offsetLine = 0; offsetLine < lines.length; offsetLine++) {
+    for (let offsetLine = 0; offsetLine < lines.length; offsetLine++) {
       lineOffsets.push(sourceOffset)
       sourceOffset += lines[offsetLine].length
       if (offsetLine < lines.length - 1) {
@@ -1250,8 +1261,8 @@ Item {
     }
 
     while (index < lines.length) {
-      var line = lines[index]
-      var blockStart = lineOffsets[index]
+      const line = lines[index]
+      const blockStart = lineOffsets[index]
       if (/^\s*$/.test(line)) {
         // Keep every source blank line in the rendered layout. If the row is
         // only created after the caret enters it, the native editor's click
@@ -1279,18 +1290,18 @@ Item {
         continue
       }
 
-      var fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+      let fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
       if (fence) {
         if (fence[1].charAt(0) === "`" && fence[2].indexOf("`") >= 0) {
           fence = null
         }
       }
       if (fence) {
-        var fenceIndent = line.indexOf(fence[1])
-        var fenceMarker = fence[1].charAt(0)
-        var closingFence = new RegExp(
+        const fenceIndent = line.indexOf(fence[1])
+        const fenceMarker = fence[1].charAt(0)
+        const closingFence = new RegExp(
           "^ {0,3}" + fenceMarker + "{" + fence[1].length + ",}\\s*$")
-        var closingIndex = index + 1
+        let closingIndex = index + 1
         while (closingIndex < lines.length &&
                !closingFence.test(lines[closingIndex])) {
           closingIndex++
@@ -1298,9 +1309,9 @@ Item {
         // CommonMark fenced code blocks continue to end-of-document when a
         // matching closing fence is absent. This is also important when
         // opening existing Markdown authored outside JotPin.
-        var codeLines = []
+        const codeLines = []
         index++
-        var codeSourceStart = index < lines.length
+        const codeSourceStart = index < lines.length
           ? lineOffsets[index]
           : blockStart + line.length
         while (index < lines.length && !closingFence.test(lines[index])) {
@@ -1308,7 +1319,7 @@ Item {
             lines[index], fenceIndent))
           index++
         }
-        var codeSourceEnd = codeLines.length > 0
+        const codeSourceEnd = codeLines.length > 0
           ? lineOffsets[index - 1] + lines[index - 1].length
           : codeSourceStart
         if (index < lines.length) index++
@@ -1327,7 +1338,7 @@ Item {
         continue
       }
 
-      var standaloneImage = root.standaloneImageData(line)
+      const standaloneImage = root.standaloneImageData(line)
       if (standaloneImage) {
         result.push({
           type: "image",
@@ -1342,10 +1353,10 @@ Item {
         continue
       }
 
-      var heading = /^ {0,3}(#{1,6})[ \t]+(.*?)\s*#*\s*$/.exec(line)
+      const heading = /^ {0,3}(#{1,6})[ \t]+(.*?)\s*#*\s*$/.exec(line)
       if (heading) {
-        var headingPrefix = /^ {0,3}#{1,6}[ \t]+/.exec(line)
-        var headingContentStart = headingPrefix ? headingPrefix[0].length : 0
+        const headingPrefix = /^ {0,3}#{1,6}[ \t]+/.exec(line)
+        const headingContentStart = headingPrefix ? headingPrefix[0].length : 0
         result.push({
           type: "heading",
           level: heading[1].length,
@@ -1360,15 +1371,15 @@ Item {
         continue
       }
 
-      var setextUnderlineItem = index + 1 < lines.length
+      const setextUnderlineItem = index + 1 < lines.length
         ? root.listItem(lines[index + 1],
           root.activeIncompleteListLine(lines, index + 1, lineOffsets)) : null
       if (index + 1 < lines.length &&
           /^(?: {0,3})(=+|-+)\s*$/.test(lines[index + 1]) &&
           !/^\s*([-+*]|\d+[.)])[ \t]+/.test(line) &&
           !(setextUnderlineItem && setextUnderlineItem.plain === "")) {
-        var setextPlain = line.trim()
-        var setextContentStart = line.indexOf(setextPlain)
+        const setextPlain = line.trim()
+        const setextContentStart = line.indexOf(setextPlain)
         result.push({
           type: "heading",
           level: lines[index + 1].trim().charAt(0) === "=" ? 1 : 2,
@@ -1392,25 +1403,25 @@ Item {
 
       if (index + 1 < lines.length &&
           root.isTableStart(line, lines[index + 1])) {
-        var tableRows = [root.splitTableRow(line)]
-        var tableColumnCount = tableRows[0].length
-        var alignments = root.tableAlignments(lines[index + 1])
+        const tableRows = [root.splitTableRow(line)]
+        const tableColumnCount = tableRows[0].length
+        const alignments = root.tableAlignments(lines[index + 1])
         index += 2
         while (index < lines.length && !/^\s*$/.test(lines[index]) &&
                (tableColumnCount === 1 || lines[index].indexOf("|") >= 0) &&
                !(tableColumnCount === 1 &&
                  root.isBlockStart(lines, index, lineOffsets))) {
-          var bodyCells = root.splitTableRow(lines[index]).slice(
+          const bodyCells = root.splitTableRow(lines[index]).slice(
             0, tableColumnCount)
           while (bodyCells.length < tableColumnCount) bodyCells.push("")
           tableRows.push(bodyCells)
           index++
         }
-        var metrics = root.tableMetrics(tableRows)
-        var tableData = []
-        for (var tableRow = 0; tableRow < tableRows.length; tableRow++) {
-          var cells = []
-          for (var tableColumn = 0; tableColumn < tableRows[tableRow].length; tableColumn++) {
+        const metrics = root.tableMetrics(tableRows)
+        const tableData = []
+        for (let tableRow = 0; tableRow < tableRows.length; tableRow++) {
+          const cells = []
+          for (let tableColumn = 0; tableColumn < tableRows[tableRow].length; tableColumn++) {
             cells.push({
               html: root.inlineHtml(tableRows[tableRow][tableColumn]),
               plain: tableRows[tableRow][tableColumn]
@@ -1430,13 +1441,13 @@ Item {
         continue
       }
 
-      var firstListItem = root.listItem(line,
+      const firstListItem = root.listItem(line,
         root.activeIncompleteListLine(lines, index, lineOffsets))
       if (firstListItem) {
-        var listItems = []
-        var baseIndent = firstListItem.indent
+        const listItems = []
+        const baseIndent = firstListItem.indent
         while (index < lines.length) {
-          var parsedItem = root.listItem(lines[index],
+          const parsedItem = root.listItem(lines[index],
             root.activeIncompleteListLine(lines, index, lineOffsets))
           if (parsedItem) {
             parsedItem.sourceStart = lineOffsets[index]
@@ -1448,16 +1459,16 @@ Item {
             continue
           }
 
-          var lastListItem = listItems.length > 0
+          const lastListItem = listItems.length > 0
             ? listItems[listItems.length - 1] : null
-          var nextListItem = index + 1 < lines.length
+          const nextListItem = index + 1 < lines.length
             ? root.listItem(lines[index + 1],
                 root.activeIncompleteListLine(
                   lines, index + 1, lineOffsets)) : null
-          var blankContinuation = /^\s*$/.test(lines[index]) &&
+          const blankContinuation = /^\s*$/.test(lines[index]) &&
             index + 1 < lines.length &&
             (nextListItem || /^\s+\S/.test(lines[index + 1]))
-          var indentedContinuation = /^\s+\S/.test(lines[index])
+          const indentedContinuation = /^\s+\S/.test(lines[index])
           if (!lastListItem || (!blankContinuation &&
               !indentedContinuation)) break
 
@@ -1465,7 +1476,7 @@ Item {
             lastListItem.plain += "\n"
             lastListItem.html += "<br>"
           } else {
-            var continuation = root.structuralQuoteLine(lines[index])
+            const continuation = root.structuralQuoteLine(lines[index])
             lastListItem.plain += "\n" + continuation
             lastListItem.html += "<br>" +
               root.inlineHtmlWithLeadingSpaces(continuation)
@@ -1483,9 +1494,9 @@ Item {
       }
 
       if (/^ {0,3}>/.test(line)) {
-        var quoteLines = []
+        const quoteLines = []
         while (index < lines.length && /^ {0,3}>/.test(lines[index])) {
-          var quoteLine = lines[index].replace(/^ {0,3}>[ \t]?/, "")
+          const quoteLine = lines[index].replace(/^ {0,3}>[ \t]?/, "")
           quoteLines.push(/^\s*$/.test(quoteLine) ? "" :
             root.inlineHtml(root.structuralQuoteLine(quoteLine)))
           index++
@@ -1499,17 +1510,17 @@ Item {
         continue
       }
 
-      var paragraphLines = [line]
+      const paragraphLines = [line]
       index++
       while (index < lines.length &&
              !root.isBlockStart(lines, index, lineOffsets)) {
         paragraphLines.push(lines[index])
         index++
       }
-      var paragraphMarkdown = paragraphLines.map(function(paragraphLine) {
+      const paragraphMarkdown = paragraphLines.map(function(paragraphLine) {
         return paragraphLine.replace(/ {2,}$/, "")
       }).join("\n")
-      var paragraphHtml = root.inlineHtml(paragraphMarkdown).replace(
+      const paragraphHtml = root.inlineHtml(paragraphMarkdown).replace(
         /\n/g, "<br>")
       result.push({
         type: "paragraph",
@@ -1535,8 +1546,8 @@ Item {
     root.layoutRevision++
     root.taskCheckedOverrides = ({})
     var parsedBlocks = root.parseMarkdown(sourceSnapshot)
-    for (var blockIndex = 0; blockIndex < parsedBlocks.length; blockIndex++) {
-      var block = parsedBlocks[blockIndex]
+    for (let blockIndex = 0; blockIndex < parsedBlocks.length; blockIndex++) {
+      const block = parsedBlocks[blockIndex]
       block.modelIndex = blockIndex
       block.modelRevision = root.sourceRevision
       block.layoutRevision = root.layoutRevision
@@ -1562,7 +1573,7 @@ Item {
     var next = String(nextValue || "")
     if (previous.length !== next.length || previous === next) return -1
     var changed = -1
-    for (var index = 0; index < next.length; index++) {
+    for (let index = 0; index < next.length; index++) {
       if (previous.charAt(index) === next.charAt(index)) continue
       if (changed >= 0) return -1
       changed = index
@@ -1587,13 +1598,13 @@ Item {
 
     var nextChecked = String(nextValue).charAt(changed).toLowerCase() === "x"
     var changedItem = null
-    for (var blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
-      var block = root.blocks[blockIndex]
+    for (let blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
+      const block = root.blocks[blockIndex]
       if (String(block.type || "") !== "list" ||
           changed < Number(block.sourceStart) ||
           changed > Number(block.sourceEnd)) continue
-      for (var itemIndex = 0; itemIndex < block.items.length; itemIndex++) {
-        var item = block.items[itemIndex]
+      for (let itemIndex = 0; itemIndex < block.items.length; itemIndex++) {
+        const item = block.items[itemIndex]
         if (item.task && changed >= Number(item.sourceStart) &&
             changed <= Number(item.sourceEnd)) {
           item.checked = nextChecked
@@ -1611,9 +1622,9 @@ Item {
 
     root.layoutSourceText = String(nextValue || "")
     root.layoutCursorPosition = Number(root.cursorPosition)
-    for (var revisionIndex = 0;
+    for (let revisionIndex = 0;
          revisionIndex < root.blocks.length; revisionIndex++) {
-      var revisionBlock = root.blocks[revisionIndex]
+      const revisionBlock = root.blocks[revisionIndex]
       revisionBlock.modelRevision = root.sourceRevision
       revisionBlock.modelId = [root.sourceRevision,
         String(revisionBlock.type || ""),
@@ -1771,13 +1782,13 @@ Item {
     // instead of every selected source byte so a long drag stays cheap.
     var previousGapTop = -1
     var previousGapBottom = -1
-    for (var blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
-      var blankBlock = root.blocks[blockIndex]
+    for (let blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
+      const blankBlock = root.blocks[blockIndex]
       if (blankBlock.type !== "blank") continue
-      var blankBlockItem = blockRepeater.itemAt(blockIndex)
+      const blankBlockItem = root.renderedBlockAt(blockIndex)
       if (root.viewportRenderingEnabled &&
           (!blankBlockItem || !blankBlockItem.contentActive)) continue
-      var position = Number(blankBlock.sourceEnd)
+      const position = Number(blankBlock.sourceEnd)
       if (!isFinite(position) || source.charAt(position) !== "\n" ||
           position < start || position >= end) continue
 
@@ -1786,25 +1797,25 @@ Item {
       // a genuinely blank Markdown row here; extending every selected newline
       // to the editor edge is what made Live selection look like oversized
       // block bars.
-      var previousBlockIndex = blockIndex - 1
+      let previousBlockIndex = blockIndex - 1
       while (previousBlockIndex >= 0 &&
              root.blocks[previousBlockIndex].type === "blank") {
         previousBlockIndex--
       }
-      var nextBlockIndex = blockIndex + 1
+      let nextBlockIndex = blockIndex + 1
       while (nextBlockIndex < root.blocks.length &&
              root.blocks[nextBlockIndex].type === "blank") {
         nextBlockIndex++
       }
 
-      var previousBlockItem = previousBlockIndex >= 0
-        ? blockRepeater.itemAt(previousBlockIndex) : null
-      var nextBlockItem = nextBlockIndex >= 0
-        ? blockRepeater.itemAt(nextBlockIndex) : null
-      var previousBottom = previousBlockItem
+      const previousBlockItem = previousBlockIndex >= 0
+        ? root.renderedBlockAt(previousBlockIndex) : null
+      const nextBlockItem = nextBlockIndex >= 0
+        ? root.renderedBlockAt(nextBlockIndex) : null
+      const previousBottom = previousBlockItem
         ? displayColumn.y + previousBlockItem.y + previousBlockItem.height
         : displayColumn.y
-      var nextTop = nextBlockItem
+      const nextTop = nextBlockItem
         ? displayColumn.y + nextBlockItem.y
         : previousBottom + root.blockSpacing
 
@@ -1840,13 +1851,13 @@ Item {
     var result = ""
     var lineStart = 0
     while (lineStart < position) {
-      var lineEnd = raw.indexOf("\n", lineStart)
+      let lineEnd = raw.indexOf("\n", lineStart)
       if (lineEnd < 0) lineEnd = raw.length
-      var line = raw.slice(lineStart, lineEnd)
+      let line = raw.slice(lineStart, lineEnd)
       if (line.charAt(line.length - 1) === "\r") line = line.slice(0, -1)
-      var prefixMatch = /^ {0,3}>[ \t]?/.exec(line)
-      var contentStart = prefixMatch ? prefixMatch[0].length : 0
-      var column = Math.max(0, Math.min(line.length - contentStart,
+      const prefixMatch = /^ {0,3}>[ \t]?/.exec(line)
+      const contentStart = prefixMatch ? prefixMatch[0].length : 0
+      const column = Math.max(0, Math.min(line.length - contentStart,
         position - lineStart - contentStart))
       if (column > 0) {
         result += root.plainInlinePrefix(
@@ -1863,7 +1874,7 @@ Item {
     var remaining = String(value || "")
     var prefix = ""
     while (true) {
-      var nested = /^(\s*)>([ \t]?)/.exec(remaining)
+      const nested = /^(\s*)>([ \t]?)/.exec(remaining)
       if (!nested) break
       prefix += nested[1] + "│" + nested[2]
       remaining = remaining.slice(nested[0].length)
@@ -1877,7 +1888,7 @@ Item {
     var raw = String(value || "")
     var leading = /^ */.exec(raw)[0].length
     var prefix = ""
-    for (var index = 0; index < leading; index++) prefix += "&nbsp;"
+    for (let index = 0; index < leading; index++) prefix += "&nbsp;"
     return prefix + root.inlineHtml(raw.slice(leading))
   }
 
@@ -1982,16 +1993,16 @@ Item {
     if (lineIndex < 0 || lineIndex >= lines.length) return null
 
     var lineStart = 0
-    for (var index = 0; index < lineIndex; index++) {
+    for (let index = 0; index < lineIndex; index++) {
       lineStart += lines[index].length + 1
     }
     var line = lines[lineIndex]
     if (line.charAt(line.length - 1) === "\r") line = line.slice(0, -1)
     var cells = root.splitTableRow(line)
     var searchStart = line.charAt(0) === "|" ? 1 : 0
-    for (var cellIndex = 0; cellIndex < cells.length; cellIndex++) {
-      var cell = String(cells[cellIndex] || "")
-      var found = line.indexOf(cell, searchStart)
+    for (let cellIndex = 0; cellIndex < cells.length; cellIndex++) {
+      const cell = String(cells[cellIndex] || "")
+      let found = line.indexOf(cell, searchStart)
       if (found < 0) found = searchStart
       if (cellIndex === Number(columnIndex)) {
         return {
@@ -2006,34 +2017,34 @@ Item {
 
   function rebuildSelectionTargets() {
     var targets = []
-    for (var blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
-      var block = root.blocks[blockIndex]
-      var blockItem = blockRepeater.itemAt(blockIndex)
+    for (let blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
+      const block = root.blocks[blockIndex]
+      const blockItem = root.renderedBlockAt(blockIndex)
       if (!blockItem || !blockItem.contentActive) continue
-      var originX = displayColumn.x
-      var originY = displayColumn.y + Number(blockItem.y || 0)
+      const originX = displayColumn.x
+      const originY = displayColumn.y + Number(blockItem.y || 0)
 
       if (block.type === "heading") {
-        var headingTextItem = blockItem.headingTextReference
+        const headingTextItem = blockItem.headingTextReference
         if (!headingTextItem) continue
-        var headingSource = root.sourceText.slice(
+        const headingSource = root.sourceText.slice(
           block.sourceStart, block.sourceEnd)
-        var firstLineEnd = headingSource.indexOf("\n")
+        let firstLineEnd = headingSource.indexOf("\n")
         if (firstLineEnd < 0) firstLineEnd = headingSource.length
-        var firstLine = headingSource.slice(0, firstLineEnd)
-        var headingPrefix = /^ {0,3}#{1,6}[ \t]+/.exec(firstLine)
-        var headingMatch = /^ {0,3}#{1,6}[ \t]+(.*?)\s*#*\s*$/.exec(firstLine)
-        var headingContentStart = headingPrefix
+        const firstLine = headingSource.slice(0, firstLineEnd)
+        const headingPrefix = /^ {0,3}#{1,6}[ \t]+/.exec(firstLine)
+        const headingMatch = /^ {0,3}#{1,6}[ \t]+(.*?)\s*#*\s*$/.exec(firstLine)
+        let headingContentStart = headingPrefix
           ? headingPrefix[0].length : 0
-        var headingContent = headingMatch
+        let headingContent = headingMatch
           ? headingMatch[1] : firstLine.slice(headingContentStart)
         if (!headingMatch && !headingPrefix) {
-          var leadingWhitespace = /^\s*/.exec(firstLine)
+          const leadingWhitespace = /^\s*/.exec(firstLine)
           headingContentStart = leadingWhitespace
             ? leadingWhitespace[0].length : 0
           headingContent = firstLine.trim()
         }
-        var headingStart = block.sourceStart + headingContentStart
+        const headingStart = block.sourceStart + headingContentStart
         root.appendSelectionTarget(
           targets, "inline", headingStart, headingStart + headingContent.length,
           block.html, originX + Number(headingTextItem.x || 0),
@@ -2045,7 +2056,7 @@ Item {
       }
 
       if (block.type === "paragraph") {
-        var paragraphTextItem = blockItem.paragraphTextReference
+        const paragraphTextItem = blockItem.paragraphTextReference
         if (!paragraphTextItem) continue
         root.appendSelectionTarget(
           targets, "paragraph", block.sourceStart, block.sourceEnd,
@@ -2057,14 +2068,14 @@ Item {
       }
 
       if (block.type === "list") {
-        var listView = blockItem.listViewReference
+        const listView = blockItem.listViewReference
         if (!listView) continue
-        for (var itemIndex = 0; itemIndex < block.items.length; itemIndex++) {
-          var item = block.items[itemIndex]
-          var listItem = listView.itemAtIndex(itemIndex)
+        for (let itemIndex = 0; itemIndex < block.items.length; itemIndex++) {
+          const item = block.items[itemIndex]
+          const listItem = listView.itemAtIndex(itemIndex)
           if (!listItem || !listItem.itemTextReference) continue
-          var contentStart = root.listItemContentStart(item)
-          var itemText = listItem.itemTextReference
+          const contentStart = root.listItemContentStart(item)
+          const itemText = listItem.itemTextReference
           root.appendSelectionTarget(
             targets, "inline", item.sourceStart + contentStart,
             item.sourceStart + contentStart + String(item.plain || "").length,
@@ -2079,8 +2090,8 @@ Item {
       }
 
       if (block.type === "quote") {
-        var quoteTextItem = blockItem.quoteTextReference
-        var quoteContentItem = blockItem.quoteContentReference
+        const quoteTextItem = blockItem.quoteTextReference
+        const quoteContentItem = blockItem.quoteContentReference
         if (!quoteTextItem || !quoteContentItem) continue
         root.appendSelectionTarget(
           targets, "quote", block.sourceStart, block.sourceEnd,
@@ -2094,16 +2105,16 @@ Item {
       }
 
       if (block.type === "table") {
-        var tableContentItem = blockItem.tableReference
+        const tableContentItem = blockItem.tableReference
         if (!tableContentItem || !blockItem.tableRowsReference) continue
-        for (var rowIndex = 0; rowIndex < block.rows.length; rowIndex++) {
-          var tableRowItem = blockItem.tableRowsReference.itemAt(rowIndex)
+        for (let rowIndex = 0; rowIndex < block.rows.length; rowIndex++) {
+          const tableRowItem = blockItem.tableRowsReference.itemAt(rowIndex)
           if (!tableRowItem || !tableRowItem.cellRepeaterReference) continue
-          for (var columnIndex = 0;
+          for (let columnIndex = 0;
                columnIndex < block.rows[rowIndex].length; columnIndex++) {
-            var cellItem = tableRowItem.cellRepeaterReference.itemAt(columnIndex)
-            var cellTextItem = cellItem && cellItem.cellTextReference
-            var cellRange = root.tableCellSourceRange(
+            const cellItem = tableRowItem.cellRepeaterReference.itemAt(columnIndex)
+            const cellTextItem = cellItem && cellItem.cellTextReference
+            const cellRange = root.tableCellSourceRange(
               block, rowIndex, columnIndex)
             if (!cellItem || !cellTextItem || !cellRange) continue
             root.appendSelectionTarget(
@@ -2123,8 +2134,8 @@ Item {
       }
 
       if (block.type === "code") {
-        var codeTextItem = blockItem.codeTextReference
-        var codeContentItem = blockItem.codeReference
+        const codeTextItem = blockItem.codeTextReference
+        const codeContentItem = blockItem.codeReference
         if (!codeTextItem || !codeContentItem) continue
         root.appendSelectionTarget(
           targets, "code", block.codeSourceStart, block.codeSourceEnd,
@@ -2155,8 +2166,8 @@ Item {
       return
     }
 
-    for (var blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
-      var block = root.blocks[blockIndex]
+    for (let blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
+      const block = root.blocks[blockIndex]
       if (block.sourceStart === undefined || block.sourceEnd === undefined ||
           !root.selectionIntersects(block.sourceStart, block.sourceEnd, start, end)) {
         continue
@@ -2171,17 +2182,17 @@ Item {
         continue
       }
 
-      var blockItem = blockRepeater.itemAt(blockIndex)
+      const blockItem = root.renderedBlockAt(blockIndex)
       if (!blockItem || !blockItem.contentActive) continue
-      var originX = displayColumn.x
-      var originY = displayColumn.y + blockItem.y
+      const originX = displayColumn.x
+      const originY = displayColumn.y + blockItem.y
 
       if (block.type === "image") {
-        var imageSurface = blockItem.imageContentReference
+        const imageSurface = blockItem.imageContentReference
         if (imageSurface) {
-          var imageWidth = Number(imageSurface.renderedWidth) ||
+          const imageWidth = Number(imageSurface.renderedWidth) ||
             Math.max(Style.space(2), Number(imageSurface.width) || 0)
-          var imageHeight = Number(imageSurface.height) ||
+          const imageHeight = Number(imageSurface.height) ||
             root.bodyTextGlyphHeight()
           root.appendSelectionRect(
             rects,
@@ -2227,13 +2238,13 @@ Item {
   function attachTextRangeUnderlineBaselines(rects, startValue, endValue) {
     var start = Math.max(0, Number(startValue) || 0)
     var end = Math.max(start, Number(endValue) || start)
-    for (var position = start; position < end; position++) {
-      var caret = root.cursorRectangleForSource(position)
+    for (let position = start; position < end; position++) {
+      const caret = root.cursorRectangleForSource(position)
       if (!caret || Number(caret.height) <= 0) continue
-      var caretCenterY = Number(caret.y) + Number(caret.height) / 2
-      var caretCenterX = Number(caret.x) + Number(caret.width) / 2
-      for (var rectIndex = 0; rectIndex < rects.length; rectIndex++) {
-        var rect = rects[rectIndex]
+      const caretCenterY = Number(caret.y) + Number(caret.height) / 2
+      const caretCenterX = Number(caret.x) + Number(caret.width) / 2
+      for (let rectIndex = 0; rectIndex < rects.length; rectIndex++) {
+        const rect = rects[rectIndex]
         if (caretCenterY < Number(rect.y) - 1 ||
             caretCenterY > Number(rect.y) + Number(rect.height) + 1 ||
             caretCenterX < Number(rect.x) - 1 ||
@@ -2258,31 +2269,31 @@ Item {
     if (!isFinite(start) || !isFinite(end) || end <= start ||
         !root.layoutReady || !root.layoutMatchesCurrentInput()) return rects
 
-    for (var targetIndex = 0;
+    for (let targetIndex = 0;
          targetIndex < root.selectionTargets.length; targetIndex++) {
-      var target = root.selectionTargets[targetIndex]
+      const target = root.selectionTargets[targetIndex]
       if (!root.selectionIntersects(
           target.sourceStart, target.sourceEnd, start, end)) continue
-      var textItem = selectionMirrorRepeater.itemAt(targetIndex)
+      const textItem = selectionMirrorRepeater.itemAt(targetIndex) as TextEdit
       if (!textItem || !textItem.positionToRectangle) continue
-      var range = root.selectionRangeForTargetSource(target, start, end)
-      var visibleStart = Math.max(0,
+      const range = root.selectionRangeForTargetSource(target, start, end)
+      const visibleStart = Math.max(0,
         Math.min(Number(textItem.length) || 0, Number(range.start) || 0))
-      var visibleEnd = Math.max(visibleStart,
+      const visibleEnd = Math.max(visibleStart,
         Math.min(Number(textItem.length) || 0, Number(range.end) || 0))
-      var yScale = root.selectionMirrorVerticalScale(
+      const yScale = root.selectionMirrorVerticalScale(
         Number(target.height) || 0, Number(textItem.contentHeight) || 0)
-      for (var offset = visibleStart; offset < visibleEnd; offset++) {
-        var nativeRect = textItem.positionToRectangle(offset)
-        var nextRect = textItem.positionToRectangle(offset + 1)
+      for (let offset = visibleStart; offset < visibleEnd; offset++) {
+        const nativeRect = textItem.positionToRectangle(offset)
+        const nextRect = textItem.positionToRectangle(offset + 1)
         if (!nativeRect || !nextRect) continue
-        var x = Number(target.x) + Number(nativeRect.x || 0)
-        var y = Number(target.y) + Number(nativeRect.y || 0) * yScale
-        var height = Math.max(1, Number(nativeRect.height) * yScale || 1)
-        var nextSameLine = Math.abs(
+        const x = Number(target.x) + Number(nativeRect.x || 0)
+        const y = Number(target.y) + Number(nativeRect.y || 0) * yScale
+        const height = Math.max(1, Number(nativeRect.height) * yScale || 1)
+        const nextSameLine = Math.abs(
           Number(nextRect.y) - Number(nativeRect.y)) < 0.75 &&
           Number(nextRect.x) >= Number(nativeRect.x)
-        var endX = nextSameLine
+        const endX = nextSameLine
           ? Number(target.x) + Number(nextRect.x)
           : x + Math.max(2, root.cursorWidth(
               textItem.getText(offset, offset + 1),
@@ -2296,13 +2307,13 @@ Item {
 
     // Standalone image captions do not use the rich-text selection mirrors.
     // Keep a source-caret fallback for those plain-text ranges only.
-    for (var position = start; position < end; position++) {
-      var rect = root.cursorRectangleForSource(position)
-      var next = root.cursorRectangleForSource(position + 1)
+    for (let position = start; position < end; position++) {
+      const rect = root.cursorRectangleForSource(position)
+      const next = root.cursorRectangleForSource(position + 1)
       if (!rect || !next || Number(rect.height) <= 0) continue
-      var sameLine = Math.abs(Number(next.y) - Number(rect.y)) < 0.75 &&
+      const sameLine = Math.abs(Number(next.y) - Number(rect.y)) < 0.75 &&
         Number(next.x) >= Number(rect.x)
-      var fallbackEndX = sameLine ? Number(next.x) :
+      const fallbackEndX = sameLine ? Number(next.x) :
         Number(rect.x) + Math.max(2, root.cursorWidth(
           root.sourceText.slice(position, position + 1), root.bodyPixelSize))
       root.appendTextRangeRectangle(rects,
@@ -2326,7 +2337,7 @@ Item {
     var columns = Math.max(1, Math.floor(width / (size * 0.62)))
     var lines = text.replace(/\r\n/g, "\n").split("\n")
     var count = 0
-    for (var index = 0; index < lines.length; index++) {
+    for (let index = 0; index < lines.length; index++) {
       count += Math.max(1, Math.ceil(lines[index].length / columns))
     }
     return Math.max(1, count)
@@ -2338,15 +2349,15 @@ Item {
     if (block.type === "blank") return Number(block.layoutHeight) || 0
     if (block.type === "rule") return Math.max(1, Style.space(1))
     if (block.type === "table") {
-      var tableHeight = 0
-      var rowHeights = block.rowHeights || []
-      for (var row = 0; row < rowHeights.length; row++) {
+      let tableHeight = 0
+      const rowHeights = block.rowHeights || []
+      for (let row = 0; row < rowHeights.length; row++) {
         tableHeight += Math.max(1, Number(rowHeights[row]) || 0)
       }
       return Math.max(root.bodyLineAdvance(), tableHeight)
     }
     if (block.type === "code") {
-      var codeHeight = root.codeSourceLineCount(block) *
+      let codeHeight = root.codeSourceLineCount(block) *
         root.bodyLineAdvance() + Style.space(20)
       if (String(block.languageLabel || "") !== "") {
         codeHeight += Math.max(10, root.bodyPixelSize * 0.72) + Style.space(5)
@@ -2354,19 +2365,19 @@ Item {
       return Math.max(root.bodyLineAdvance(), Math.ceil(codeHeight))
     }
     if (block.type === "image") {
-      var altText = String(block.alt || "")
-      var altCaptionHeight = altText === "" ? 0 :
+      const altText = String(block.alt || "")
+      const altCaptionHeight = altText === "" ? 0 :
         root.estimatedWrappedLineCount(altText, width, root.bodyPixelSize) *
           root.bodyLineAdvance() + Style.space(6)
       return Math.max(root.bodyLineAdvance(),
         root.bodyLineAdvance() + Style.space(12) + altCaptionHeight)
     }
     if (block.type === "list") {
-      var listHeight = 0
-      var items = block.items || []
-      for (var itemIndex = 0; itemIndex < items.length; itemIndex++) {
-        var item = items[itemIndex] || {}
-        var itemWidth = Math.max(1, width -
+      let listHeight = 0
+      const items = block.items || []
+      for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
+        const item = items[itemIndex] || {}
+        const itemWidth = Math.max(1, width -
           (Number(item.level) || 0) * Style.space(24) - Style.space(29))
         listHeight += root.estimatedWrappedLineCount(
           root.plainInline(item.plain || ""), itemWidth,
@@ -2414,18 +2425,18 @@ Item {
       root.width - root.horizontalPadding * 2)
     var entries = []
     var top = 0
-    for (var index = 0; index < values.length; index++) {
-      var cacheKey = root.measuredBlockHeightCacheKey(
+    for (let index = 0; index < values.length; index++) {
+      const cacheKey = root.measuredBlockHeightCacheKey(
         values[index], availableWidth)
       values[index].heightCacheKey = cacheKey
-      var cachedHeight = root.cachedMeasuredBlockHeight(
+      const cachedHeight = root.cachedMeasuredBlockHeight(
         cacheKey, values[index])
-      var estimate = Math.max(0,
+      const estimate = Math.max(0,
         Number(root.estimatedBlockHeight(values[index], availableWidth)) || 0)
-      var stableHeight = cachedHeight > 0 ? 0 :
+      const stableHeight = cachedHeight > 0 ? 0 :
         root.stablePreviousBlockHeight(index, values[index],
           previousBlocks, previousGeometry)
-      var initialHeight = cachedHeight > 0 ? cachedHeight :
+      const initialHeight = cachedHeight > 0 ? cachedHeight :
         stableHeight > 0 ? stableHeight : estimate
       entries.push({
         blockIndex: index,
@@ -2484,7 +2495,7 @@ Item {
   function measuredBlockHeightSourceHash(value) {
     var source = String(value || "")
     var hash = 2166136261
-    for (var index = 0; index < source.length; index++) {
+    for (let index = 0; index < source.length; index++) {
       hash ^= source.charCodeAt(index)
       // `Math.imul` keeps the multiplication in a deterministic 32-bit lane.
       hash = Math.imul(hash, 16777619)
@@ -2561,15 +2572,15 @@ Item {
     })
     var changed = false
     var anchorDelta = 0
-    for (var keyIndex = 0; keyIndex < keys.length; keyIndex++) {
-      var measurement = pending[keys[keyIndex]]
+    for (let keyIndex = 0; keyIndex < keys.length; keyIndex++) {
+      const measurement = pending[keys[keyIndex]]
       if (Number(measurement.layoutRevision) !== root.layoutRevision) continue
-      var index = Number(measurement.index)
-      var height = Math.max(0, Number(measurement.height) || 0)
+      const index = Number(measurement.index)
+      const height = Math.max(0, Number(measurement.height) || 0)
       if (index < 0 || index >= root.blockGeometry.length || height <= 0) continue
-      var entry = root.blockGeometry[index]
-      var oldHeight = Math.max(0, Number(entry.height) || 0)
-      var delta = height - oldHeight
+      const entry = root.blockGeometry[index]
+      const oldHeight = Math.max(0, Number(entry.height) || 0)
+      const delta = height - oldHeight
       entry.measuredHeight = height
       entry.exact = true
       root.rememberMeasuredBlockHeight(index, height)
@@ -2583,7 +2594,7 @@ Item {
     if (!changed) return
 
     var top = 0
-    for (var geometryIndex = 0;
+    for (let geometryIndex = 0;
          geometryIndex < root.blockGeometry.length; geometryIndex++) {
       root.blockGeometry[geometryIndex].top = top
       top += Math.max(0,
@@ -2616,8 +2627,8 @@ Item {
 
   function renderedBlockCountForTests() {
     var count = 0
-    for (var index = 0; index < root.blocks.length; index++) {
-      var item = blockRepeater.itemAt(index)
+    for (let index = 0; index < root.blocks.length; index++) {
+      const item = root.renderedBlockAt(index)
       if (item && item.contentActive) count++
     }
     return count
@@ -2627,8 +2638,8 @@ Item {
     var first = -1
     var last = -1
     var rendered = 0
-    for (var index = 0; index < root.blocks.length; index++) {
-      var item = blockRepeater.itemAt(index)
+    for (let index = 0; index < root.blocks.length; index++) {
+      const item = root.renderedBlockAt(index)
       if (!item || !item.contentActive) continue
       if (first < 0) first = index
       last = index
@@ -2662,10 +2673,10 @@ Item {
     var lineCount = root.wrappedTextLineCount(sourceValue, availableWidth)
     var lineStart = 0
     if (lineCount > 1) {
-      var low = 0
-      var high = sourceValue.length
+      let low = 0
+      let high = sourceValue.length
       while (low < high) {
-        var middle = Math.floor((low + high) / 2)
+        const middle = Math.floor((low + high) / 2)
         if (root.wrappedTextLineCount(
               sourceValue.slice(0, middle), availableWidth) >= lineCount) {
           high = middle
@@ -2718,11 +2729,11 @@ Item {
     // before it). Preserve the exact scan for those rows; ordinary Markdown
     // and code rows can use the much cheaper monotonic ASCII lookup below.
     if (!/^[\x20-\x7e\t]*$/.test(sourceValue)) {
-      var bestColumn = 0
-      var bestDistance = Math.abs(
+      let bestColumn = 0
+      let bestDistance = Math.abs(
         root.cursorWidth("", root.bodyPixelSize) - targetX)
-      for (var column = 1; column <= sourceValue.length; column++) {
-        var distance = Math.abs(root.cursorWidth(
+      for (let column = 1; column <= sourceValue.length; column++) {
+        const distance = Math.abs(root.cursorWidth(
           sourceValue.slice(0, column), root.bodyPixelSize) - targetX)
         if (distance < bestDistance) {
           bestColumn = column
@@ -2735,8 +2746,8 @@ Item {
     var low = 0
     var high = sourceValue.length
     while (low < high) {
-      var middle = Math.floor((low + high) / 2)
-      var middleWidth = root.cursorWidth(
+      const middle = Math.floor((low + high) / 2)
+      const middleWidth = root.cursorWidth(
         sourceValue.slice(0, middle), root.bodyPixelSize)
       if (middleWidth < targetX) low = middle + 1
       else high = middle
@@ -2779,8 +2790,8 @@ Item {
     var low = 0
     var high = sourceValue.length
     while (low <= high) {
-      var offset = Math.floor((low + high) / 2)
-      var renderedLength = quoteMode
+      const offset = Math.floor((low + high) / 2)
+      const renderedLength = quoteMode
         ? root.quotePlainPrefix(sourceValue, offset).length
         : root.plainInlinePrefix(sourceValue, offset).length
       if (renderedLength <= target) {
@@ -2924,18 +2935,18 @@ Item {
     var plainContent = root.plainInline(content)
     var renderedOffset
     if (hitProbe && hitProbe.positionAt) {
-      var visibleMetrics = root.listTextLineMetrics(
+      const visibleMetrics = root.listTextLineMetrics(
         hitProbe.parent, plainContent)
-      var visibleRow = Math.round(((Number(localY) || 0) -
+      let visibleRow = Math.round(((Number(localY) || 0) -
         visibleMetrics.glyphHeight / 2) / visibleMetrics.lineAdvance)
       visibleRow = Math.max(0, Math.min(
         visibleMetrics.lineCount - 1, visibleRow))
-      var probeHeight = Math.max(1,
+      const probeHeight = Math.max(1,
         Number(hitProbe.contentHeight) || Number(hitProbe.height) || 1)
-      var probeLineCount = Math.max(1,
+      const probeLineCount = Math.max(1,
         Number(hitProbe.lineCount) || visibleMetrics.lineCount)
-      var probeLineAdvance = probeHeight / probeLineCount
-      var probeY = (Math.min(visibleRow, probeLineCount - 1) + 0.5) *
+      const probeLineAdvance = probeHeight / probeLineCount
+      const probeY = (Math.min(visibleRow, probeLineCount - 1) + 0.5) *
         probeLineAdvance
       renderedOffset = hitProbe.positionAt(
         Math.max(0, Math.min(Number(hitProbe.width) || 0,
@@ -2983,12 +2994,12 @@ Item {
     var targetY = Number(localY) || 0
     var bestIndex = -1
     var bestDistance = Infinity
-    for (var itemIndex = 0; itemIndex < items.length; itemIndex++) {
-      var listItem = listView.itemAtIndex(itemIndex)
+    for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
+      const listItem = listView.itemAtIndex(itemIndex)
       if (!listItem) continue
-      var itemTop = Number(listItem.y) || 0
-      var itemBottom = itemTop + Math.max(0, Number(listItem.height) || 0)
-      var distance = targetY < itemTop ? itemTop - targetY
+      const itemTop = Number(listItem.y) || 0
+      const itemBottom = itemTop + Math.max(0, Number(listItem.height) || 0)
+      const distance = targetY < itemTop ? itemTop - targetY
         : targetY > itemBottom ? targetY - itemBottom : 0
       if (distance < bestDistance) {
         bestIndex = itemIndex
@@ -3011,14 +3022,18 @@ Item {
       (Number(localX) || 0) - textX, targetY - textY)
   }
 
+  function renderedBlockAt(index): BlockDelegate {
+    return blockRepeater.itemAt(index) as BlockDelegate
+  }
+
   function blockItemForValue(blockValue) {
     var block = blockValue || {}
-    for (var blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
-      var candidate = root.blocks[blockIndex]
+    for (let blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
+      const candidate = root.blocks[blockIndex]
       if (candidate === blockValue ||
           candidate.sourceStart === block.sourceStart &&
           candidate.sourceEnd === block.sourceEnd) {
-        return blockRepeater.itemAt(blockIndex)
+        return root.renderedBlockAt(blockIndex)
       }
     }
     return null
@@ -3031,8 +3046,8 @@ Item {
     var high = root.blocks.length - 1
     var candidate = -1
     while (low <= high) {
-      var middle = Math.floor((low + high) / 2)
-      var middleStart = Number(root.blocks[middle].sourceStart)
+      const middle = Math.floor((low + high) / 2)
+      const middleStart = Number(root.blocks[middle].sourceStart)
       if (!isFinite(middleStart) || middleStart > position) {
         high = middle - 1
       } else {
@@ -3048,10 +3063,10 @@ Item {
            Number(root.blocks[candidate - 1].sourceEnd) >= position) {
       candidate--
     }
-    for (var index = candidate; index < root.blocks.length; index++) {
-      var block = root.blocks[index]
-      var start = Number(block.sourceStart)
-      var end = Number(block.sourceEnd)
+    for (let index = candidate; index < root.blocks.length; index++) {
+      const block = root.blocks[index]
+      const start = Number(block.sourceStart)
+      const end = Number(block.sourceEnd)
       if (isFinite(start) && start > position) break
       if (isFinite(start) && isFinite(end) &&
           position >= start && position <= end) return index
@@ -3064,11 +3079,11 @@ Item {
     var contentY = (Number(targetYValue) || 0) - root.verticalPadding
     var geometry = root.blockGeometry
     if (geometry.length === root.blocks.length && geometry.length > 0) {
-      var geometryLow = 0
-      var geometryHigh = geometry.length - 1
-      var geometryCandidate = 0
+      let geometryLow = 0
+      let geometryHigh = geometry.length - 1
+      let geometryCandidate = 0
       while (geometryLow <= geometryHigh) {
-        var geometryMiddle = Math.floor((geometryLow + geometryHigh) / 2)
+        const geometryMiddle = Math.floor((geometryLow + geometryHigh) / 2)
         if (Number(geometry[geometryMiddle].top) <= contentY) {
           geometryCandidate = geometryMiddle
           geometryLow = geometryMiddle + 1
@@ -3077,9 +3092,9 @@ Item {
         }
       }
       if (geometryCandidate + 1 < geometry.length) {
-        var candidateBottom = Number(geometry[geometryCandidate].top) +
+        const candidateBottom = Number(geometry[geometryCandidate].top) +
           Number(geometry[geometryCandidate].height)
-        var nextTop = Number(geometry[geometryCandidate + 1].top)
+        const nextTop = Number(geometry[geometryCandidate + 1].top)
         if (contentY > candidateBottom &&
             (root.blocks[geometryCandidate + 1].type === "blank" ||
              nextTop - contentY < contentY - candidateBottom)) {
@@ -3093,8 +3108,8 @@ Item {
     var high = root.blocks.length - 1
     var candidate = 0
     while (low <= high) {
-      var middle = Math.floor((low + high) / 2)
-      var item = blockRepeater.itemAt(middle)
+      const middle = Math.floor((low + high) / 2)
+      const item = root.renderedBlockAt(middle)
       if (!item) {
         high = middle - 1
         continue
@@ -3107,11 +3122,11 @@ Item {
       }
     }
 
-    var candidateItem = blockRepeater.itemAt(candidate)
+    var candidateItem = root.renderedBlockAt(candidate)
     var nextItem = candidate + 1 < root.blocks.length
-      ? blockRepeater.itemAt(candidate + 1) : null
+      ? root.renderedBlockAt(candidate + 1) : null
     if (candidateItem && nextItem) {
-      var candidateBottom = Number(candidateItem.y) +
+      const candidateBottom = Number(candidateItem.y) +
         Number(candidateItem.height)
       if (contentY > candidateBottom &&
           (root.blocks[candidate + 1].type === "blank" ||
@@ -3160,7 +3175,7 @@ Item {
         position + 1, sourceLength, currentY + 0.75)
       if (targetSeed > sourceLength) return -1
     } else {
-      var currentRowStart = root.firstSourcePositionAtOrAfterY(
+      const currentRowStart = root.firstSourcePositionAtOrAfterY(
         0, position, currentY - 0.75)
       if (currentRowStart <= 0) return -1
       targetSeed = currentRowStart - 1
@@ -3190,8 +3205,8 @@ Item {
     var low = sourceStart
     var high = sourceEnd + 1
     while (low < high) {
-      var middle = Math.floor((low + high) / 2)
-      var caretY = root.sourceCaretCenterY(middle)
+      const middle = Math.floor((low + high) / 2)
+      const caretY = root.sourceCaretCenterY(middle)
       if (!isFinite(caretY) || caretY < targetY) low = middle + 1
       else high = middle
     }
@@ -3229,14 +3244,14 @@ Item {
       Math.min(sourceEnd, rowEndExclusive - 1))
     var bestPosition = Math.max(rowStart, Math.min(rowEnd, pivot))
     var bestScore = Infinity
-    for (var position = rowStart; position <= rowEnd; position++) {
-      var caret = root.cursorRectangleForSource(position)
+    for (let position = rowStart; position <= rowEnd; position++) {
+      const caret = root.cursorRectangleForSource(position)
       if (!caret) continue
-      var caretX = Number(caret.x) + Number(caret.width) / 2
-      var caretY = Number(caret.y) + Number(caret.height) / 2
-      var horizontalDistance = Math.abs(targetX - caretX)
-      var verticalDistance = Math.abs(targetY - caretY)
-      var score = verticalDistance * 12 + horizontalDistance
+      const caretX = Number(caret.x) + Number(caret.width) / 2
+      const caretY = Number(caret.y) + Number(caret.height) / 2
+      const horizontalDistance = Math.abs(targetX - caretX)
+      const verticalDistance = Math.abs(targetY - caretY)
+      const score = verticalDistance * 12 + horizontalDistance
       if (score < bestScore) {
         bestPosition = position
         bestScore = score
@@ -3303,9 +3318,9 @@ Item {
     var caretX = root.cursorWidth(
       String(block.alt || "").slice(0, offset), root.bodyPixelSize)
     if (nativeRect) {
-      var probeLineCount = Math.max(1, Number(altProbe.lineCount) ||
+      const probeLineCount = Math.max(1, Number(altProbe.lineCount) ||
         altLineCount)
-      var probeLineAdvance = Math.max(1,
+      const probeLineAdvance = Math.max(1,
         Number(altProbe.contentHeight) / probeLineCount ||
         Number(nativeRect.height) || altLineAdvance)
       lineIndex = Math.max(0, Math.min(altLineCount - 1,
@@ -3338,7 +3353,7 @@ Item {
     }
 
     if (block.type === "image") {
-      var imageSurface = blockItem.imageContentReference
+      const imageSurface = blockItem.imageContentReference
       if (!imageSurface) return sourceStart
       return root.imageSourcePositionForPoint(
         block, imageSurface,
@@ -3353,43 +3368,43 @@ Item {
     if (probe && probe.positionAt &&
         (block.type === "paragraph" || block.type === "heading") &&
         String(probe.text || "") !== "") {
-      var probeWidth = Math.max(1, Number(probe.width) || 1)
-      var probeHeight = Math.max(1, Number(probe.height) || 1)
-      var probeX = Math.max(0, Math.min(probeWidth,
+      const probeWidth = Math.max(1, Number(probe.width) || 1)
+      const probeHeight = Math.max(1, Number(probe.height) || 1)
+      const probeX = Math.max(0, Math.min(probeWidth,
         Number(localX) || 0))
-      var probeContentHeight = Math.max(1,
+      const probeContentHeight = Math.max(1,
         Number(probe.contentHeight) || probeHeight)
-      var probeY
+      let probeY
       if (block.type === "paragraph") {
         // TextEdit does not support Text's proportional lineHeight. Resolve
         // the visible row with the painted paragraph metrics, then hit-test
         // the corresponding native TextEdit row. Scaling the complete Y
         // range drifts across wrapped rows and can send a click to a different
         // word several rows away.
-        var paragraphMetrics = root.paragraphLineMetrics(block, blockItem)
-        var paragraphSource = root.sourceText.slice(sourceStart, sourceEnd)
-        var visibleLineCount = Math.max(1, paragraphMetrics.lineCount)
-        var rowIndex = Math.round(((Number(localY) || 0) -
+        const paragraphMetrics = root.paragraphLineMetrics(block, blockItem)
+        const paragraphSource = root.sourceText.slice(sourceStart, sourceEnd)
+        const visibleLineCount = Math.max(1, paragraphMetrics.lineCount)
+        let rowIndex = Math.round(((Number(localY) || 0) -
           paragraphMetrics.glyphHeight / 2) /
           paragraphMetrics.lineAdvance)
         rowIndex = Math.max(0, Math.min(visibleLineCount - 1, rowIndex))
-        var probeLineCount = Math.max(1,
+        const probeLineCount = Math.max(1,
           Number(probe.lineCount) || visibleLineCount)
-        var probeLineAdvance = probeContentHeight / probeLineCount
+        const probeLineAdvance = probeContentHeight / probeLineCount
         probeY = (Math.min(rowIndex, probeLineCount - 1) + 0.5) *
           probeLineAdvance
       } else {
-        var probeScale = root.selectionMirrorVerticalScale(
+        const probeScale = root.selectionMirrorVerticalScale(
           probeHeight, probeContentHeight)
         probeY = (Number(localY) || 0) / probeScale
       }
       probeY = Math.max(0, Math.min(probeContentHeight, probeY))
-      var plainPosition = Math.max(0, Number(probe.positionAt(
+      const plainPosition = Math.max(0, Number(probe.positionAt(
         probeX, probeY)) || 0)
-      var source = root.sourceText.slice(sourceStart, sourceEnd)
+      const source = root.sourceText.slice(sourceStart, sourceEnd)
       if (block.type === "heading") {
-        var headingStart = Number(block.contentSourceStart)
-        var headingEnd = Number(block.contentSourceEnd)
+        const headingStart = Number(block.contentSourceStart)
+        const headingEnd = Number(block.contentSourceEnd)
         if (isFinite(headingStart) && isFinite(headingEnd))
           return Math.max(headingStart, Math.min(headingEnd,
             headingStart + root.sourceOffsetForPlainColumn(
@@ -3417,7 +3432,7 @@ Item {
     var blockIndex = root.blockIndexForPointY(targetY)
     if (blockIndex < 0) return 0
     var block = root.blocks[blockIndex]
-    var blockItem = blockRepeater.itemAt(blockIndex)
+    var blockItem = root.renderedBlockAt(blockIndex)
     if (!block || !blockItem || block.sourceStart === undefined ||
         block.sourceEnd === undefined) return 0
 
@@ -3435,9 +3450,9 @@ Item {
       candidate = root.codeSourcePosition(
         block, blockLocalX, blockLocalY, blockItem)
     } else if (block.type === "quote") {
-      var quoteProbe = blockItem.quoteHitProbeReference
+      const quoteProbe = blockItem.quoteHitProbeReference
       if (quoteProbe) {
-        var quotePoint = quoteProbe.mapFromItem(root, targetX, targetY)
+        const quotePoint = quoteProbe.mapFromItem(root, targetX, targetY)
         candidate = root.quoteSourcePosition(
           block, quoteProbe, quotePoint.x, quotePoint.y)
       } else {
@@ -3453,11 +3468,11 @@ Item {
 
   function codeTextItemForBlock(blockValue) {
     var block = blockValue || {}
-    for (var blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
-      var candidate = root.blocks[blockIndex]
+    for (let blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
+      const candidate = root.blocks[blockIndex]
       if (candidate.sourceStart !== block.sourceStart ||
           candidate.sourceEnd !== block.sourceEnd) continue
-      var blockItem = blockRepeater.itemAt(blockIndex)
+      const blockItem = root.renderedBlockAt(blockIndex)
       return blockItem ? blockItem.codeTextReference : null
     }
     return null
@@ -3509,8 +3524,8 @@ Item {
     var low = 0
     var high = content.length
     while (low <= high) {
-      var sourceOffset = Math.floor((low + high) / 2)
-      var normalizedLength = root.normalizedFencedCodeText(
+      const sourceOffset = Math.floor((low + high) / 2)
+      const normalizedLength = root.normalizedFencedCodeText(
         content.slice(0, sourceOffset), block.codeIndent).length
       if (normalizedLength <= offset) {
         bestOffset = sourceOffset
@@ -3525,8 +3540,8 @@ Item {
   function normalizedFencedCodeText(value, indentation) {
     var indent = Math.max(0, Math.min(3, Number(indentation) || 0))
     var lines = String(value || "").replace(/\r\n/g, "\n").split("\n")
-    for (var index = 0; index < lines.length; index++) {
-      var leading = /^ */.exec(lines[index])[0].length
+    for (let index = 0; index < lines.length; index++) {
+      const leading = /^ */.exec(lines[index])[0].length
       lines[index] = lines[index].slice(Math.min(indent, leading))
     }
     return lines.join("\n")
@@ -3545,12 +3560,12 @@ Item {
       Number(blockItem.codeReference.x || 0) + (Number(localX) || 0)
     var bestPosition = range.tokenStart
     var bestDistance = Infinity
-    for (var position = range.infoStart; position <= range.infoEnd;
+    for (let position = range.infoStart; position <= range.infoEnd;
          position++) {
-      var caret = root.cursorRectangleForCodeLanguage(
+      const caret = root.cursorRectangleForCodeLanguage(
         block, blockItem, source, position)
       if (!caret) continue
-      var distance = Math.abs(targetX -
+      const distance = Math.abs(targetX -
         (Number(caret.x) + Number(caret.width) / 2))
       if (distance < bestDistance ||
           distance === bestDistance && position > bestPosition) {
@@ -3577,12 +3592,12 @@ Item {
     var codeTextItem = blockItem
       ? blockItem.codeTextReference : root.codeTextItemForBlock(block)
     if (codeTextItem && codeTextItem.positionAt) {
-      var textWidth = Math.max(1, Number(codeTextItem.width) || 0)
-      var textHeight = Math.max(1,
+      const textWidth = Math.max(1, Number(codeTextItem.width) || 0)
+      const textHeight = Math.max(1,
         Number(codeTextItem.height) || Number(codeTextItem.contentHeight) || 0)
-      var textX = Math.max(0, Math.min(textWidth,
+      const textX = Math.max(0, Math.min(textWidth,
         (Number(localX) || 0) - Number(codeTextItem.x || 0)))
-      var textY = Math.max(0, Math.min(textHeight,
+      const textY = Math.max(0, Math.min(textHeight,
         (Number(localY) || 0) - Number(codeTextItem.y || 0)))
       return root.codeSourcePositionForTextOffset(block,
         codeTextItem.positionAt(textX, textY))
@@ -3604,7 +3619,7 @@ Item {
     var sourceLineStart = firstLineBreak >= 0
       ? (Number(block.sourceStart) || 0) + firstLineBreak + 1
       : Number(block.sourceEnd) || 0
-    for (var line = 0; line < lineIndex; line++) {
+    for (let line = 0; line < lineIndex; line++) {
       sourceLineStart += (codeLines[line] || "").length
       sourceLineStart += source.slice(sourceLineStart,
         sourceLineStart + 2) === "\r\n" ? 2 : 1
@@ -3657,7 +3672,7 @@ Item {
     var continuationProbe = blockItem
       ? blockItem.paragraphContinuationReference : null
     if (!textItem || !continuationProbe) {
-      var fallbackHeight = Math.max(1,
+      const fallbackHeight = Math.max(1,
         Number(root.bodyPixelSize) || 1)
       return {
         glyphHeight: fallbackHeight,
@@ -3733,11 +3748,11 @@ Item {
   }
 
   function codeLineAdvanceForBlock(blockValue) {
-    for (var blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
-      var candidate = root.blocks[blockIndex]
+    for (let blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
+      const candidate = root.blocks[blockIndex]
       if (candidate.sourceStart !== blockValue.sourceStart ||
           candidate.sourceEnd !== blockValue.sourceEnd) continue
-      var blockItem = blockRepeater.itemAt(blockIndex)
+      const blockItem = root.renderedBlockAt(blockIndex)
       return root.codeLineAdvanceForText(
         blockItem ? blockItem.codeTextReference : null,
         root.codeSourceLineCount(candidate))
@@ -3751,7 +3766,7 @@ Item {
   // code surface top as the block boundary instead.
   function cursorRectangleForBlockStart(blockIndex) {
     var block = root.blocks[blockIndex]
-    var blockItem = blockRepeater.itemAt(blockIndex)
+    var blockItem = root.renderedBlockAt(blockIndex)
     if (!block || !blockItem) return null
     if (block.type !== "code") {
       return root.cursorRectangleForSource(block.sourceStart)
@@ -3864,26 +3879,26 @@ Item {
 
     var matchingBlockIndex = root.blockIndexForSourcePosition(position)
     if (matchingBlockIndex >= 0) {
-      var blockIndex = matchingBlockIndex
-      var block = root.blocks[blockIndex]
+      const blockIndex = matchingBlockIndex
+      const block = root.blocks[blockIndex]
 
-      var blockItem = blockRepeater.itemAt(blockIndex)
+      const blockItem = root.renderedBlockAt(blockIndex)
       if (!blockItem || !blockItem.contentActive ||
           !blockItem.loadedContent) return null
 
       if (block.type === "blank") {
-        var blankCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
+        const blankCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
         // The blank delegate is a real paragraph-sized row. Position its
         // caret with the same glyph box used by a one-line paragraph so the
         // caret baseline is already final before the first character exists.
-        var blankCaretY = root.centeredCaretY(
+        const blankCaretY = root.centeredCaretY(
           root.verticalPadding + blockItem.y,
           root.bodyTextGlyphHeight(), blankCaretHeight)
 
-        var blankColumn = Math.max(0, Math.min(
+        const blankColumn = Math.max(0, Math.min(
           block.sourceEnd - block.sourceStart,
           position - block.sourceStart))
-        var blankSource = source.slice(block.sourceStart, block.sourceEnd)
+        const blankSource = source.slice(block.sourceStart, block.sourceEnd)
 
         return Qt.rect(
           root.horizontalPadding + root.cursorWidth(
@@ -3894,22 +3909,22 @@ Item {
       }
 
       if (block.type === "image") {
-        var imageSurface = blockItem.imageContentReference
+        const imageSurface = blockItem.imageContentReference
         if (!imageSurface) return null
-        var imageAltCaret = root.imageAltCaretRectangle(
+        const imageAltCaret = root.imageAltCaretRectangle(
           block, blockItem, imageSurface, position)
         if (imageAltCaret) return imageAltCaret
-        var altEnd = Number(block.altSourceEnd)
+        const altEnd = Number(block.altSourceEnd)
         if (isFinite(altEnd) && position > altEnd) {
           // The destination and optional title are source-only after the
           // visible alt caption. Collapse those trailing positions to the
           // caption end so a following blank row is anchored below the image,
           // not halfway between the image's top edge and the next block.
-          var imageTrailingCaret = root.imageAltCaretRectangle(
+          const imageTrailingCaret = root.imageAltCaretRectangle(
             block, blockItem, imageSurface, altEnd)
           if (imageTrailingCaret) return imageTrailingCaret
         }
-        var imageCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
+        const imageCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
         return Qt.rect(
           root.horizontalPadding + Number(imageSurface.x || 0),
           root.verticalPadding + Number(blockItem.y || 0) +
@@ -3918,19 +3933,19 @@ Item {
       }
 
       if (block.type === "heading") {
-        var headingContentStart = Math.max(0,
+        const headingContentStart = Math.max(0,
           Number(block.contentSourceStart) - Number(block.sourceStart))
-        var headingContent = String(block.plain || "")
-        var headingColumn = Math.max(0, Math.min(
+        const headingContent = String(block.plain || "")
+        const headingColumn = Math.max(0, Math.min(
           headingContent.length,
           position - block.sourceStart - headingContentStart))
-        var headingBefore = root.plainInlinePrefix(
+        const headingBefore = root.plainInlinePrefix(
           headingContent, headingColumn)
-        var headingSize = root.bodyPixelSize *
+        const headingSize = root.bodyPixelSize *
           (block.level === 1 ? 1.55 : block.level === 2 ? 1.3 : 1.15)
-        var headingLineHeight = Math.max(1,
+        const headingLineHeight = Math.max(1,
           Number(blockItem.headingTextReference.implicitHeight))
-        var headingCaretHeight = root.caretHeightForPixelSize(headingSize)
+        const headingCaretHeight = root.caretHeightForPixelSize(headingSize)
         return Qt.rect(
           root.horizontalPadding + root.cursorWidth(headingBefore, headingSize),
           root.centeredCaretY(
@@ -3941,16 +3956,16 @@ Item {
       }
 
       if (block.type === "quote") {
-        var quoteSource = source.slice(block.sourceStart, block.sourceEnd)
-        var quoteTextItem = blockItem.quoteTextReference
-        var quoteProbe = blockItem.quoteHitProbeReference
-        var visibleOffset = root.quotePlainPrefix(
+        const quoteSource = source.slice(block.sourceStart, block.sourceEnd)
+        const quoteTextItem = blockItem.quoteTextReference
+        const quoteProbe = blockItem.quoteHitProbeReference
+        const visibleOffset = root.quotePlainPrefix(
           quoteSource, position - block.sourceStart).length
-        var quoteNativeRect = quoteProbe && quoteProbe.positionToRectangle
+        const quoteNativeRect = quoteProbe && quoteProbe.positionToRectangle
           ? quoteProbe.positionToRectangle(visibleOffset) : null
-        var quoteCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
+        const quoteCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
         if (quoteNativeRect) {
-          var quoteProbeScale = root.selectionMirrorVerticalScale(
+          const quoteProbeScale = root.selectionMirrorVerticalScale(
             quoteTextItem.height, quoteProbe.contentHeight)
           return Qt.rect(
             root.horizontalPadding + blockItem.quoteContentReference.x +
@@ -3964,36 +3979,35 @@ Item {
               quoteCaretHeight),
             Math.max(1, Style.space(1)), Math.ceil(quoteCaretHeight))
         }
-        var quoteLocation = root.wrappedTextCursorLocation(
+        const quoteLocation = root.wrappedTextCursorLocation(
           root.quotePlainPrefix(quoteSource,
             position - block.sourceStart), quoteTextItem.width)
-        var quoteLineAdvance = root.bodyLineAdvance()
+        const quoteLineAdvance = root.bodyLineAdvance()
         return Qt.rect(
           root.horizontalPadding + blockItem.quoteContentReference.x +
             quoteTextItem.x + root.cursorWidth(
               quoteLocation.text, root.bodyPixelSize),
           root.centeredCaretY(
             root.verticalPadding + blockItem.y + quoteTextItem.y +
-              quoteLineIndex * quoteLineAdvance +
               quoteLocation.lineIndex * quoteLineAdvance,
             quoteLineAdvance, quoteCaretHeight),
           Math.max(1, Style.space(1)), Math.ceil(quoteCaretHeight))
       }
 
       if (block.type === "code") {
-        var languageCaret = root.cursorRectangleForCodeLanguage(
+        const languageCaret = root.cursorRectangleForCodeLanguage(
           block, blockItem, source, position)
         if (languageCaret) return languageCaret
 
-        var codeTextItem = blockItem.codeTextReference
+        const codeTextItem = blockItem.codeTextReference
         if (codeTextItem && codeTextItem.positionToRectangle) {
-          var codeOffset = root.codeTextOffsetForSourcePosition(
+          const codeOffset = root.codeTextOffsetForSourcePosition(
             block, position)
-          var codeRect = codeTextItem.positionToRectangle(codeOffset)
-          var codeRectHeight = Math.max(1, Number(codeRect.height) ||
+          const codeRect = codeTextItem.positionToRectangle(codeOffset)
+          const codeRectHeight = Math.max(1, Number(codeRect.height) ||
             root.codeLineAdvanceForText(codeTextItem,
               root.codeSourceLineCount(block)))
-          var codeCaretHeight = Math.min(codeRectHeight,
+          const codeCaretHeight = Math.min(codeRectHeight,
             root.caretHeightForPixelSize(root.bodyPixelSize))
           return Qt.rect(
             root.horizontalPadding + codeTextItem.x + Number(codeRect.x || 0),
@@ -4003,26 +4017,26 @@ Item {
             Math.max(1, Style.space(1)), Math.ceil(codeCaretHeight))
         }
 
-        var codeSource = source.slice(block.sourceStart, block.sourceEnd)
-        var codeLines = codeSource.replace(/\r\n/g, "\n").split("\n")
-        var codeTextLines = String(block.text || "").split("\n")
-        var codeLineIndex = Math.max(0, Math.min(
+        const codeSource = source.slice(block.sourceStart, block.sourceEnd)
+        const codeLines = codeSource.replace(/\r\n/g, "\n").split("\n")
+        const codeTextLines = String(block.text || "").split("\n")
+        const codeLineIndex = Math.max(0, Math.min(
           Math.max(0, codeTextLines.length - 1),
           codeSource.slice(0, Math.max(0, position - block.sourceStart))
             .split("\n").length - 2))
-        var codeLine = codeTextLines[codeLineIndex] || ""
-        var codeLineStart = 0
-        for (var codeIndex = 0; codeIndex < codeLineIndex + 1 &&
+        const codeLine = codeTextLines[codeLineIndex] || ""
+        let codeLineStart = 0
+        for (let codeIndex = 0; codeIndex < codeLineIndex + 1 &&
              codeIndex < codeLines.length; codeIndex++) {
           codeLineStart += codeLines[codeIndex].length + 1
         }
-        var codeColumn = Math.max(0, Math.min(codeLine.length,
+        const codeColumn = Math.max(0, Math.min(codeLine.length,
           position - block.sourceStart - codeLineStart))
-        var codeLocation = root.wrappedTextCursorLocation(
+        const codeLocation = root.wrappedTextCursorLocation(
           codeLine.slice(0, codeColumn), codeTextItem.width)
-        var codeLineAdvance = root.codeLineAdvanceForText(codeTextItem,
+        const codeLineAdvance = root.codeLineAdvanceForText(codeTextItem,
           root.codeSourceLineCount(block))
-        var codeCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
+        const codeCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
         return Qt.rect(
           root.horizontalPadding + codeTextItem.x +
             root.cursorWidth(codeLocation.text, root.bodyPixelSize),
@@ -4035,8 +4049,8 @@ Item {
       }
 
       if (block.type === "rule") {
-        var ruleCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
-        var ruleLineAdvance = root.bodyLineAdvance()
+        const ruleCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
+        const ruleLineAdvance = root.bodyLineAdvance()
         return Qt.rect(
           root.horizontalPadding,
           root.centeredCaretY(
@@ -4046,61 +4060,62 @@ Item {
       }
 
       if (block.type === "table") {
-        var tableSource = source.slice(block.sourceStart, block.sourceEnd)
-        var tableLines = tableSource.split("\n")
-        var tableLineIndex = Math.max(0, Math.min(
+        const tableSource = source.slice(block.sourceStart, block.sourceEnd)
+        const tableLines = tableSource.split("\n")
+        const tableLineIndex = Math.max(0, Math.min(
           tableLines.length - 1,
           tableSource.slice(0, Math.max(0, position - block.sourceStart))
             .split("\n").length - 1))
-        var tableLineStart = block.sourceStart
-        for (var tableLine = 0; tableLine < tableLineIndex; tableLine++) {
+        let tableLineStart = block.sourceStart
+        for (let tableLine = 0; tableLine < tableLineIndex; tableLine++) {
           tableLineStart += tableLines[tableLine].length + 1
         }
-        var tableLineText = (tableLines[tableLineIndex] || "").replace(/\r$/, "")
-        var tableLineColumn = Math.max(0,
+        const tableLineText = (tableLines[tableLineIndex] || "").replace(/\r$/, "")
+        const tableLineColumn = Math.max(0,
           position - tableLineStart)
-        var tableCells = root.splitTableRow(tableLineText)
-        var tableColumnIndex = 0
-        var tableColumnStart = 0
-        for (var tableColumn = 0; tableColumn < tableCells.length;
+        const tableCells = root.splitTableRow(tableLineText)
+        let tableColumnIndex = 0
+        let tableColumnStart = 0
+        let cellColumn
+        for (let tableColumn = 0; tableColumn < tableCells.length;
              tableColumn++) {
-          var cellText = String(tableCells[tableColumn] || "")
-          var foundCellStart = tableLineText.indexOf(cellText, tableColumnStart)
+          const cellText = String(tableCells[tableColumn] || "")
+          let foundCellStart = tableLineText.indexOf(cellText, tableColumnStart)
           if (foundCellStart < 0) foundCellStart = tableColumnStart
-          var foundCellEnd = foundCellStart + cellText.length
+          const foundCellEnd = foundCellStart + cellText.length
           tableColumnIndex = tableColumn
           tableColumnStart = foundCellEnd + 1
           if (tableLineColumn <= foundCellEnd ||
               tableColumn === tableCells.length - 1) {
-            var cellColumn = Math.max(0, Math.min(cellText.length,
+            cellColumn = Math.max(0, Math.min(cellText.length,
               tableLineColumn - foundCellStart))
             break
           }
         }
-        var tableRowIndex = Math.max(0, Math.min(
+        const tableRowIndex = Math.max(0, Math.min(
           (block.rows || []).length - 1, tableLineIndex - 1))
-        var tableRowItem = blockItem.tableRowsReference
+        const tableRowItem = blockItem.tableRowsReference
           ? blockItem.tableRowsReference.itemAt(tableRowIndex) : null
-        var tableRowHeight = tableRowItem
+        const tableRowHeight = tableRowItem
           ? Number(tableRowItem.height) : Style.space(34)
-        var tableCell = tableRowItem && tableRowItem.cellRepeaterReference
+        const tableCell = tableRowItem && tableRowItem.cellRepeaterReference
           ? tableRowItem.cellRepeaterReference.itemAt(tableColumnIndex) : null
-        var tableCellText = tableCell && tableCell.cellTextReference
+        const tableCellText = tableCell && tableCell.cellTextReference
           ? tableCell.cellTextReference : null
-        var tableCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
-        var tableRowY = tableRowItem ? Number(tableRowItem.y) : 0
-        var tableTextY = tableCellText ? Number(tableCellText.y) : Style.space(7)
-        var tableCellContent = tableCells[tableColumnIndex] || ""
-        var tableLocation = root.wrappedTextCursorLocation(
+        const tableCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
+        const tableRowY = tableRowItem ? Number(tableRowItem.y) : 0
+        const tableTextY = tableCellText ? Number(tableCellText.y) : Style.space(7)
+        const tableCellContent = tableCells[tableColumnIndex] || ""
+        const tableLocation = root.wrappedTextCursorLocation(
           root.plainInlinePrefix(tableCellContent, cellColumn),
           tableCellText ? tableCellText.width : Style.space(60))
-        var tableLineAdvance = root.bodyLineAdvance()
-        var tableRenderedLineCount = tableCellText
+        const tableLineAdvance = root.bodyLineAdvance()
+        const tableRenderedLineCount = tableCellText
           ? Math.max(1, Number(tableCellText.lineCount) || 1) : 1
-        var tableCellHeight = tableCellText
+        const tableCellHeight = tableCellText
           ? Math.max(1, Number(tableCellText.implicitHeight) || 1) :
             Math.max(1, tableRowHeight - Style.space(14))
-        var tableGlyphHeight = Math.max(1,
+        const tableGlyphHeight = Math.max(1,
           tableCellHeight - (tableRenderedLineCount - 1) * tableLineAdvance)
         return Qt.rect(
           root.horizontalPadding + (tableCell ? Number(tableCell.x) : 0) +
@@ -4115,32 +4130,32 @@ Item {
       }
 
       if (block.type === "paragraph") {
-        var paragraphTextItem = blockItem.paragraphTextReference
-        var paragraphSource = root.sourceText.slice(
+        const paragraphTextItem = blockItem.paragraphTextReference
+        const paragraphSource = root.sourceText.slice(
           block.sourceStart, block.sourceEnd)
-        var paragraphProbe = blockItem.blockHitProbeReference
-        var paragraphSourceOffset = Math.max(0,
+        const paragraphProbe = blockItem.blockHitProbeReference
+        const paragraphSourceOffset = Math.max(0,
           position - block.sourceStart)
-        var paragraphProbeText = root.blockHitProbeText(block)
+        const paragraphProbeText = root.blockHitProbeText(block)
         // A source-aligned plain paragraph can use the native TextEdit caret
         // rectangle directly. Markdown delimiters and hard-break spaces make
         // the final visible projection shorter than the source; keep the
         // established source-aware fallback for those positions.
-        var paragraphNativeRect = paragraphProbe &&
+        const paragraphNativeRect = paragraphProbe &&
           paragraphProbeText.length === paragraphSource.length &&
           paragraphProbe.positionToRectangle
           ? paragraphProbe.positionToRectangle(paragraphSourceOffset)
           : null
-        var paragraphMetrics = root.paragraphLineMetrics(block, blockItem)
-        var paragraphCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
+        const paragraphMetrics = root.paragraphLineMetrics(block, blockItem)
+        const paragraphCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
         if (paragraphNativeRect) {
-          var paragraphProbeLineCount = Math.max(1,
+          const paragraphProbeLineCount = Math.max(1,
             Number(paragraphProbe.lineCount) || 1)
-          var paragraphProbeLineAdvance = Math.max(1,
+          const paragraphProbeLineAdvance = Math.max(1,
             Number(paragraphProbe.contentHeight) /
               paragraphProbeLineCount ||
             Number(paragraphNativeRect.height) || 1)
-          var paragraphRowIndex = Math.max(0, Math.min(
+          const paragraphRowIndex = Math.max(0, Math.min(
             paragraphProbeLineCount - 1,
             Math.floor((Number(paragraphNativeRect.y) +
               Number(paragraphNativeRect.height) / 2) /
@@ -4154,10 +4169,10 @@ Item {
             Math.max(1, Style.space(1)),
             Math.ceil(paragraphCaretHeight))
         }
-        var paragraphCursor = root.paragraphCursorLocation(
+        const paragraphCursor = root.paragraphCursorLocation(
           paragraphSource, paragraphTextItem.width,
           Math.max(0, position - block.sourceStart))
-        var paragraphLineTop = root.verticalPadding + blockItem.y +
+        const paragraphLineTop = root.verticalPadding + blockItem.y +
           paragraphTextItem.y + paragraphCursor.lineIndex *
             paragraphMetrics.lineAdvance
         return Qt.rect(
@@ -4170,27 +4185,27 @@ Item {
       }
 
       if (block.type === "list") {
-        for (var itemIndex = 0; itemIndex < block.items.length; itemIndex++) {
-          var item = block.items[itemIndex]
+        for (let itemIndex = 0; itemIndex < block.items.length; itemIndex++) {
+          const item = block.items[itemIndex]
           if (position < item.sourceStart || position > item.sourceEnd) continue
-          var listItem = blockItem.listViewReference.itemAtIndex(itemIndex)
+          const listItem = blockItem.listViewReference.itemAtIndex(itemIndex)
           if (!listItem) return null
 
-          var rawItem = root.sourceText.slice(item.sourceStart, item.sourceEnd)
-          var contentStart = root.listItemContentStart(item)
-          var markerPrefix = /^(\s*)([-+*]|\d+[.)])/.exec(rawItem)
-          var separatorStart = markerPrefix ? markerPrefix[0].length : contentStart
-          var rawOffset = Math.max(0, position - item.sourceStart)
-          var listCaretX
-          var emptyPlainItem = !item.task &&
+          const rawItem = root.sourceText.slice(item.sourceStart, item.sourceEnd)
+          const contentStart = root.listItemContentStart(item)
+          const markerPrefix = /^(\s*)([-+*]|\d+[.)])/.exec(rawItem)
+          const separatorStart = markerPrefix ? markerPrefix[0].length : contentStart
+          const rawOffset = Math.max(0, position - item.sourceStart)
+          let listCaretX
+          const emptyPlainItem = !item.task &&
             String(item.plain || "") === ""
           if (emptyPlainItem && rawOffset >= separatorStart &&
               rawOffset <= contentStart) {
             // An empty bullet has no rendered text to anchor its separator
             // spaces. Give each source space its own caret column so typing
             // or navigating through `-  ` remains visible in Live mode.
-            var separatorText = rawItem.slice(separatorStart, contentStart)
-            var separatorColumn = Math.max(0, Math.min(
+            const separatorText = rawItem.slice(separatorStart, contentStart)
+            const separatorColumn = Math.max(0, Math.min(
               rawOffset - separatorStart, separatorText.length))
             listCaretX = root.horizontalPadding + listItem.textOriginX -
               root.cursorWidth(" ", root.bodyPixelSize) +
@@ -4203,34 +4218,34 @@ Item {
             // at the first text column for several consecutive positions.
             listCaretX = root.horizontalPadding + listItem.rowReference.x
           } else {
-            var itemContent = rawItem.slice(contentStart)
-            var itemColumn = Math.max(0, Math.min(
+            const itemContent = rawItem.slice(contentStart)
+            const itemColumn = Math.max(0, Math.min(
               itemContent.length, rawOffset - contentStart))
             listCaretX = root.horizontalPadding + listItem.textOriginX +
               root.cursorWidth(root.wrappedTextCursorLocation(
                 root.plainInlinePrefix(itemContent, itemColumn),
                 listItem.itemTextReference.width).text, root.bodyPixelSize)
           }
-          var listCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
-          var listContent = rawItem.slice(contentStart)
-          var listColumn = Math.max(0, Math.min(
+          const listCaretHeight = root.caretHeightForPixelSize(root.bodyPixelSize)
+          const listContent = rawItem.slice(contentStart)
+          const listColumn = Math.max(0, Math.min(
             listContent.length, rawOffset - contentStart))
-          var listPlainContent = root.plainInline(listContent)
-          var listLineMetrics = root.listTextLineMetrics(
+          const listPlainContent = root.plainInline(listContent)
+          const listLineMetrics = root.listTextLineMetrics(
             listItem.itemTextReference, listPlainContent)
-          var listHitProbe = listItem.hitProbeReference
-          var listNativeRect = !emptyPlainItem &&
+          const listHitProbe = listItem.hitProbeReference
+          const listNativeRect = !emptyPlainItem &&
             rawOffset >= contentStart &&
             listPlainContent.length === listContent.length &&
             listHitProbe && listHitProbe.positionToRectangle
             ? listHitProbe.positionToRectangle(listColumn) : null
           if (listNativeRect) {
-            var listProbeLineCount = Math.max(1,
+            const listProbeLineCount = Math.max(1,
               Number(listHitProbe.lineCount) || 1)
-            var listProbeLineAdvance = Math.max(1,
+            const listProbeLineAdvance = Math.max(1,
               Number(listHitProbe.contentHeight) / listProbeLineCount ||
               Number(listNativeRect.height) || 1)
-            var listNativeRow = Math.max(0, Math.min(
+            const listNativeRow = Math.max(0, Math.min(
               listLineMetrics.lineCount - 1,
               Math.floor((Number(listNativeRect.y) +
                 Number(listNativeRect.height) / 2) /
@@ -4247,7 +4262,7 @@ Item {
               Math.max(1, Style.space(1)),
               Math.ceil(listCaretHeight))
           }
-          var listTextMetrics = root.wrappedTextCursorLocation(
+          const listTextMetrics = root.wrappedTextCursorLocation(
             root.plainInlinePrefix(listContent, listColumn),
             listItem.itemTextReference.width)
           return Qt.rect(
@@ -4277,15 +4292,15 @@ Item {
   function cursorTargetForSource(sourcePosition) {
     var position = Math.max(0,
       Math.min(Number(sourcePosition) || 0, root.sourceText.length))
-    for (var blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
-      var block = root.blocks[blockIndex]
+    for (let blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
+      const block = root.blocks[blockIndex]
       if (block.sourceStart === undefined || block.sourceEnd === undefined ||
           position < block.sourceStart || position > block.sourceEnd) continue
       if (block.type !== "list") {
         return { blockType: block.type, blockIndex: blockIndex, itemIndex: -1 }
       }
-      for (var itemIndex = 0; itemIndex < block.items.length; itemIndex++) {
-        var item = block.items[itemIndex]
+      for (let itemIndex = 0; itemIndex < block.items.length; itemIndex++) {
+        const item = block.items[itemIndex]
         if (position >= item.sourceStart && position <= item.sourceEnd) {
           return { blockType: block.type, blockIndex: blockIndex,
             itemIndex: itemIndex }
@@ -4301,11 +4316,11 @@ Item {
   // makes spacing failures diagnosable without relying on a screenshot alone.
   function layoutMetricsForTests() {
     var metrics = []
-    for (var blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
-      var block = root.blocks[blockIndex]
-      var blockItem = blockRepeater.itemAt(blockIndex)
-      var geometryEntry = root.blockGeometryEntry(blockIndex)
-      var entry = {
+    for (let blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
+      const block = root.blocks[blockIndex]
+      const blockItem = root.renderedBlockAt(blockIndex)
+      const geometryEntry = root.blockGeometryEntry(blockIndex)
+      const entry = {
         type: String(block.type || ""),
         sourceStart: Number(block.sourceStart),
         sourceEnd: Number(block.sourceEnd),
@@ -4322,7 +4337,7 @@ Item {
       entry.geometryHeight = geometryEntry ? Number(geometryEntry.height) : -1
       if (block.type === "paragraph" && blockItem &&
           blockItem.paragraphTextReference) {
-        var paragraphMetrics = root.paragraphLineMetrics(block, blockItem)
+        const paragraphMetrics = root.paragraphLineMetrics(block, blockItem)
         entry.sourceLineCount = Number(block.sourceLineCount) || 1
         entry.textY = Number(blockItem.paragraphTextReference.y)
         entry.textHeight = Number(blockItem.paragraphTextReference.implicitHeight)
@@ -4331,7 +4346,7 @@ Item {
       }
       if (block.type === "image" && blockItem &&
           blockItem.imageContentReference) {
-        var imageSurface = blockItem.imageContentReference
+        const imageSurface = blockItem.imageContentReference
         entry.imageSource = String(block.imageSource || "")
         entry.imageStatus = Number(imageSurface.imageStatus)
         entry.imageWidth = Number(imageSurface.renderedWidth) || 0
@@ -4348,26 +4363,26 @@ Item {
       }
       if (block.type === "blank" && blockItem &&
           blockItem.blankContentReference) {
-        var blankSurface = blockItem.blankContentReference
-        var blankHitArea = blankSurface.blankHitAreaReference
+        const blankSurface = blockItem.blankContentReference
+        const blankHitArea = blankSurface.blankHitAreaReference
         entry.blankHitAreaY = blankHitArea ? Number(blankHitArea.y) : 0
         entry.blankHitAreaHeight = blankHitArea
           ? Number(blankHitArea.height) : 0
       }
       if (block.type === "list" && blockItem && blockItem.listViewReference) {
-        var firstItem = blockItem.listViewReference.itemAtIndex(0)
+        const firstItem = blockItem.listViewReference.itemAtIndex(0)
         if (firstItem) {
           entry.textY = Number(firstItem.y + firstItem.textOriginY)
           entry.textHeight = Number(firstItem.itemTextReference.implicitHeight)
         }
         entry.listItems = []
-        for (var listMetricIndex = 0;
+        for (let listMetricIndex = 0;
              listMetricIndex < block.items.length; listMetricIndex++) {
-          var metricItem = blockItem.listViewReference.itemAtIndex(listMetricIndex)
+          const metricItem = blockItem.listViewReference.itemAtIndex(listMetricIndex)
           if (!metricItem) continue
-          var metricPlainText = root.plainInline(
+          const metricPlainText = root.plainInline(
             metricItem.itemData.plain || "")
-          var metricLineMetrics = root.listTextLineMetrics(
+          const metricLineMetrics = root.listTextLineMetrics(
             metricItem.itemTextReference, metricPlainText)
           entry.listItems.push({
             task: Boolean(metricItem.itemData.task),
@@ -4415,14 +4430,14 @@ Item {
         entry.rowCount = Number((block.rows || []).length)
         entry.columnCount = Number((block.columnWidths || []).length)
         entry.tableRows = []
-        for (var tableRowIndex = 0;
+        for (let tableRowIndex = 0;
              tableRowIndex < entry.rowCount; tableRowIndex++) {
-          var tableRowItem = blockItem.tableRowsReference.itemAt(tableRowIndex)
-          var requiredHeight = 0
+          const tableRowItem = blockItem.tableRowsReference.itemAt(tableRowIndex)
+          let requiredHeight = 0
           if (tableRowItem && tableRowItem.cellRepeaterReference) {
-            for (var cellIndex = 0;
+            for (let cellIndex = 0;
                  cellIndex < entry.columnCount; cellIndex++) {
-              var cellItem = tableRowItem.cellRepeaterReference.itemAt(cellIndex)
+              const cellItem = tableRowItem.cellRepeaterReference.itemAt(cellIndex)
               if (cellItem && cellItem.cellTextReference) {
                 requiredHeight = Math.max(requiredHeight,
                   Number(cellItem.cellTextReference.implicitHeight) +
@@ -4474,8 +4489,8 @@ Item {
   function followingCursorRectangleForSource(sourcePosition) {
     var position = Math.max(0,
       Math.min(Number(sourcePosition) || 0, root.sourceText.length))
-    for (var blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
-      var block = root.blocks[blockIndex]
+    for (let blockIndex = 0; blockIndex < root.blocks.length; blockIndex++) {
+      const block = root.blocks[blockIndex]
       if (block.sourceStart === undefined || block.sourceStart <= position ||
           block.type === "blank") continue
       return root.cursorRectangleForBlockStart(blockIndex)
@@ -4648,6 +4663,8 @@ Item {
       model: root.selectionRects
 
       delegate: Rectangle {
+        required property var modelData
+
         x: modelData.x
         y: modelData.y
         width: modelData.width
@@ -4675,6 +4692,8 @@ Item {
       model: root.selectionTargets
 
       delegate: TextEdit {
+        id: selectionMirror
+        required property var modelData
         property var targetData: modelData
         property int selectionRevision: root.selectionRevision
 
@@ -4692,7 +4711,7 @@ Item {
           origin.x: 0
           origin.y: 0
           yScale: root.selectionMirrorVerticalScale(
-            targetHeight, contentHeight)
+            selectionMirror.targetHeight, selectionMirror.contentHeight)
         }
         text: targetData.kind === "code"
           ? String(targetData.html || "")
@@ -4730,6 +4749,101 @@ Item {
     }
   }
 
+  component BlockDelegate: Item {
+    required property Loader contentLoader
+    required property var modelData
+    required property int index
+    property var block: modelData
+    property real geometryTop: {
+      var revision = root.blockGeometryRevision
+      var entry = root.blockGeometry[index]
+      return entry ? Number(entry.top) || 0 : 0
+    }
+    property real measuredHeight: {
+      var revision = root.blockGeometryRevision
+      var entry = root.blockGeometry[index]
+      return entry ? Number(entry.measuredHeight) || 0 : 0
+    }
+    property real estimatedHeight: {
+      var revision = root.blockGeometryRevision
+      var entry = root.blockGeometry[index]
+      return entry ? Number(entry.estimatedHeight) || 0 :
+        root.estimatedBlockHeight(block, width)
+    }
+    property real renderExtent: {
+      var revision = root.blockGeometryRevision
+      var entry = root.blockGeometry[index]
+      return entry ? Math.max(1, Number(entry.height) || 1) :
+        Math.max(1, measuredHeight, estimatedHeight)
+    }
+    property bool contentActive: root.blockIntersectsRenderWindow(
+      index, geometryTop, renderExtent)
+    property var loadedContent: contentLoader.item
+    property real loadedContentHeight: loadedContent
+      ? Number(loadedContent.implicitHeight) || 0 : 0
+    property var blankContentReference: loadedContent
+      ? loadedContent.blankContentReference : null
+    property var imageContentReference: loadedContent
+      ? loadedContent.imageContentReference : null
+    property var blockHitProbeReference: loadedContent
+      ? loadedContent.blockHitProbeReference : null
+    property var headingTextReference: loadedContent
+      ? loadedContent.headingTextReference : null
+    property var paragraphTextReference: loadedContent
+      ? loadedContent.paragraphTextReference : null
+    property var paragraphContinuationReference: loadedContent
+      ? loadedContent.paragraphContinuationReference : null
+    property var listViewReference: loadedContent
+      ? loadedContent.listViewReference : null
+    property var quoteContentReference: loadedContent
+      ? loadedContent.quoteContentReference : null
+    property var quoteTextReference: loadedContent
+      ? loadedContent.quoteTextReference : null
+    property var quoteHitProbeReference: loadedContent
+      ? loadedContent.quoteHitProbeReference : null
+    property var codeReference: loadedContent
+      ? loadedContent.codeReference : null
+    property var codeLanguageLabelReference: loadedContent
+      ? loadedContent.codeLanguageLabelReference : null
+    property var codeTextReference: loadedContent
+      ? loadedContent.codeTextReference : null
+    property var codePaintReference: loadedContent
+      ? loadedContent.codePaintReference : null
+    property var ruleReference: loadedContent
+      ? loadedContent.ruleReference : null
+    property var tableReference: loadedContent
+      ? loadedContent.tableReference : null
+    property var tableRowsReference: loadedContent
+      ? loadedContent.tableRowsReference : null
+    width: displayColumn.width
+    implicitHeight: {
+      var revision = root.blockGeometryRevision
+      var entry = root.blockGeometry[index]
+      return entry ? Math.max(0, Number(entry.height) || 0) :
+        block.type === "blank" ? Number(block.layoutHeight) || 0 :
+        Math.max(1, measuredHeight || estimatedHeight)
+    }
+    height: implicitHeight
+    // The shell must remain in the Column even while its heavy Loader is
+    // inactive; QML positioners omit invisible children, which would
+    // collapse every offscreen spacer and corrupt the height index.
+    visible: true
+
+    onContentActiveChanged: root.viewportContentChanged()
+    onBlockChanged: {
+      if (contentActive && block.type === "code")
+        root.requestCodeHighlight(block)
+    }
+    onLoadedContentHeightChanged: {
+      if (contentActive && loadedContentHeight > 0)
+        root.queueMeasuredBlockHeight(index, loadedContentHeight)
+    }
+  }
+
+  component TableCell: Rectangle {
+    property Text cellTextReference
+  }
+
   Column {
     id: displayColumn
     z: 1
@@ -4742,93 +4856,9 @@ Item {
       id: blockRepeater
       model: root.blocks
 
-      delegate: Item {
+      delegate: BlockDelegate {
         id: blockDelegate
-        property var block: modelData
-        property real geometryTop: {
-          var revision = root.blockGeometryRevision
-          var entry = root.blockGeometry[index]
-          return entry ? Number(entry.top) || 0 : 0
-        }
-        property real measuredHeight: {
-          var revision = root.blockGeometryRevision
-          var entry = root.blockGeometry[index]
-          return entry ? Number(entry.measuredHeight) || 0 : 0
-        }
-        property real estimatedHeight: {
-          var revision = root.blockGeometryRevision
-          var entry = root.blockGeometry[index]
-          return entry ? Number(entry.estimatedHeight) || 0 :
-            root.estimatedBlockHeight(block, width)
-        }
-        property real renderExtent: {
-          var revision = root.blockGeometryRevision
-          var entry = root.blockGeometry[index]
-          return entry ? Math.max(1, Number(entry.height) || 1) :
-            Math.max(1, measuredHeight, estimatedHeight)
-        }
-        property bool contentActive: root.blockIntersectsRenderWindow(
-          index, geometryTop, renderExtent)
-        property var loadedContent: blockContentLoader.item
-        property real loadedContentHeight: loadedContent
-          ? Number(loadedContent.implicitHeight) || 0 : 0
-        property var blankContentReference: loadedContent
-          ? loadedContent.blankContentReference : null
-        property var imageContentReference: loadedContent
-          ? loadedContent.imageContentReference : null
-        property var blockHitProbeReference: loadedContent
-          ? loadedContent.blockHitProbeReference : null
-        property var headingTextReference: loadedContent
-          ? loadedContent.headingTextReference : null
-        property var paragraphTextReference: loadedContent
-          ? loadedContent.paragraphTextReference : null
-        property var paragraphContinuationReference: loadedContent
-          ? loadedContent.paragraphContinuationReference : null
-        property var listViewReference: loadedContent
-          ? loadedContent.listViewReference : null
-        property var quoteContentReference: loadedContent
-          ? loadedContent.quoteContentReference : null
-        property var quoteTextReference: loadedContent
-          ? loadedContent.quoteTextReference : null
-        property var quoteHitProbeReference: loadedContent
-          ? loadedContent.quoteHitProbeReference : null
-        property var codeReference: loadedContent
-          ? loadedContent.codeReference : null
-        property var codeLanguageLabelReference: loadedContent
-          ? loadedContent.codeLanguageLabelReference : null
-        property var codeTextReference: loadedContent
-          ? loadedContent.codeTextReference : null
-        property var codePaintReference: loadedContent
-          ? loadedContent.codePaintReference : null
-        property var ruleReference: loadedContent
-          ? loadedContent.ruleReference : null
-        property var tableReference: loadedContent
-          ? loadedContent.tableReference : null
-        property var tableRowsReference: loadedContent
-          ? loadedContent.tableRowsReference : null
-        width: displayColumn.width
-        implicitHeight: {
-          var revision = root.blockGeometryRevision
-          var entry = root.blockGeometry[index]
-          return entry ? Math.max(0, Number(entry.height) || 0) :
-            block.type === "blank" ? Number(block.layoutHeight) || 0 :
-            Math.max(1, measuredHeight || estimatedHeight)
-        }
-        height: implicitHeight
-        // The shell must remain in the Column even while its heavy Loader is
-        // inactive; QML positioners omit invisible children, which would
-        // collapse every offscreen spacer and corrupt the height index.
-        visible: true
-
-        onContentActiveChanged: root.viewportContentChanged()
-        onBlockChanged: {
-          if (contentActive && block.type === "code")
-            root.requestCodeHighlight(block)
-        }
-        onLoadedContentHeightChanged: {
-          if (contentActive && loadedContentHeight > 0)
-            root.queueMeasuredBlockHeight(index, loadedContentHeight)
-        }
+        contentLoader: blockContentLoader
 
         Loader {
           id: blockContentLoader
@@ -4840,8 +4870,8 @@ Item {
             Item {
               id: loadedBlockContent
               width: blockDelegate.width
-              implicitHeight: block.type === "blank"
-                ? Number(block.layoutHeight) || 0
+              implicitHeight: blockDelegate.block.type === "blank"
+                ? Number(blockDelegate.block.layoutHeight) || 0
                 : blockContent.implicitHeight
               height: implicitHeight
               property var blankContentReference: blankContent
@@ -4863,7 +4893,7 @@ Item {
               property var tableRowsReference: tableRows
 
               Component.onCompleted: {
-                if (block.type === "code") root.requestCodeHighlight(block)
+                if (blockDelegate.block.type === "code") root.requestCodeHighlight(blockDelegate.block)
               }
 
         TextEdit {
@@ -4878,24 +4908,24 @@ Item {
           selectByMouse: false
           selectByKeyboard: false
           cursorVisible: false
-          text: root.blockHitProbeText(block)
+          text: root.blockHitProbeText(blockDelegate.block)
           baseUrl: root.baseUrl
           textFormat: TextEdit.PlainText
           wrapMode: TextEdit.Wrap
           font.family: root.fontFamily
-          font.pixelSize: block.type === "heading"
+          font.pixelSize: blockDelegate.block.type === "heading"
             ? root.bodyPixelSize *
-              (block.level === 1 ? 1.55 : block.level === 2 ? 1.3 : 1.15)
+              (blockDelegate.block.level === 1 ? 1.55 : blockDelegate.block.level === 2 ? 1.3 : 1.15)
           : root.bodyPixelSize
-          font.bold: block.type === "heading"
+          font.bold: blockDelegate.block.type === "heading"
         }
 
         MouseArea {
           id: blockHitArea
           anchors.fill: parent
-          enabled: block.type === "heading" || block.type === "paragraph" ||
-            block.type === "quote" || block.type === "rule" ||
-            block.type === "table"
+          enabled: blockDelegate.block.type === "heading" || blockDelegate.block.type === "paragraph" ||
+            blockDelegate.block.type === "quote" || blockDelegate.block.type === "rule" ||
+            blockDelegate.block.type === "table"
           acceptedButtons: Qt.LeftButton
           preventStealing: true
           hoverEnabled: true
@@ -4905,7 +4935,7 @@ Item {
           onPressed: function(mouse) {
             root.beginMouseSelection()
             anchorPosition = root.sourcePositionForBlockPoint(
-              block, mouse.x, mouse.y)
+              blockDelegate.block, mouse.x, mouse.y)
             root.sourcePositionRequested(anchorPosition)
             if (root.registerRenderedMousePress(anchorPosition) >= 3) {
               root.selectLineAtSourcePosition(anchorPosition)
@@ -4916,7 +4946,7 @@ Item {
           onDoubleClicked: function(mouse) {
             root.handleRenderedDoubleClick(
               root.sourcePositionForBlockPoint(
-              block, mouse.x, mouse.y))
+              blockDelegate.block, mouse.x, mouse.y))
             mouse.accepted = true
           }
 
@@ -4945,10 +4975,10 @@ Item {
 
           Item {
             id: blankContent
-            visible: block.type === "blank"
+            visible: blockDelegate.block.type === "blank"
             width: parent.width
             implicitHeight: visible
-              ? Number(block.layoutHeight) || 0 : 0
+              ? Number(blockDelegate.block.layoutHeight) || 0 : 0
             height: implicitHeight
             property var blankHitAreaReference: blankMouseArea
 
@@ -4970,9 +5000,9 @@ Item {
 
               onPressed: function(mouse) {
                 root.beginMouseSelection()
-                anchorPosition = block.sourceStart +
+                anchorPosition = blockDelegate.block.sourceStart +
                   root.sourceColumnForX(
-                    root.sourceText.slice(block.sourceStart, block.sourceEnd),
+                    root.sourceText.slice(blockDelegate.block.sourceStart, blockDelegate.block.sourceEnd),
                     mouse.x)
                 root.sourcePositionRequested(anchorPosition)
                 mouse.accepted = true
@@ -5000,15 +5030,16 @@ Item {
 
           Item {
             id: imageContent
-            visible: block.type === "image"
+            visible: blockDelegate.block.type === "image"
             width: parent.width
             property int imageStatus: imageItem.status
+            // SVG sourceSize is the raster size in device pixels.
             property real naturalWidth: imageItem.status === Image.Ready
-              ? Number(imageItem.sourceSize.width) ||
-                Number(imageItem.implicitWidth) || 0 : 0
+              ? Number(imageItem.implicitWidth) ||
+                Number(imageItem.sourceSize.width) || 0 : 0
             property real naturalHeight: imageItem.status === Image.Ready
-              ? Number(imageItem.sourceSize.height) ||
-                Number(imageItem.implicitHeight) || 0 : 0
+              ? Number(imageItem.implicitHeight) ||
+                Number(imageItem.sourceSize.height) || 0 : 0
             property real renderedWidth: naturalWidth > 0
               ? Math.min(width, naturalWidth) : 0
             property real renderedHeight: naturalWidth > 0 && naturalHeight > 0
@@ -5027,7 +5058,7 @@ Item {
             Image {
               id: imageItem
               visible: status === Image.Ready && imageContent.renderedHeight > 0
-              source: block.imageSource || ""
+              source: blockDelegate.block.imageSource || ""
               asynchronous: true
               cache: true
               fillMode: Image.PreserveAspectFit
@@ -5044,7 +5075,7 @@ Item {
               width: parent.width
               text: imageItem.status === Image.Loading
                 ? "Loading image…"
-                : "Image unavailable: " + String(block.alt || "untitled image")
+                : "Image unavailable: " + String(blockDelegate.block.alt || "untitled image")
               color: root.foreground
               font.family: root.fontFamily
               font.pixelSize: root.bodyPixelSize
@@ -5055,11 +5086,11 @@ Item {
               id: imageAltText
               visible: imageItem.status === Image.Ready &&
                 imageContent.renderedHeight > 0 &&
-                String(block.alt || "") !== ""
+                String(blockDelegate.block.alt || "") !== ""
               x: 0
               y: imageItem.height + imageContent.imageAltSpacing
               width: Math.max(1, imageContent.renderedWidth)
-              text: root.inlineCodeHtml(block.alt)
+              text: root.inlineCodeHtml(blockDelegate.block.alt)
               textFormat: Text.RichText
               baseUrl: root.baseUrl
               color: root.foreground
@@ -5081,7 +5112,7 @@ Item {
               selectByMouse: false
               selectByKeyboard: false
               cursorVisible: false
-              text: String(block.alt || "")
+              text: String(blockDelegate.block.alt || "")
               textFormat: TextEdit.PlainText
               wrapMode: TextEdit.Wrap
               font.family: root.fontFamily
@@ -5099,7 +5130,7 @@ Item {
             onPressed: function(mouse) {
               root.beginMouseSelection()
               anchorPosition = root.imageSourcePositionForPoint(
-                block, imageContent, mouse.x, mouse.y)
+                blockDelegate.block, imageContent, mouse.x, mouse.y)
               root.sourcePositionRequested(anchorPosition)
               if (root.registerRenderedMousePress(anchorPosition) >= 3) {
                 root.selectLineAtSourcePosition(anchorPosition)
@@ -5109,7 +5140,7 @@ Item {
 
             onDoubleClicked: function(mouse) {
               root.handleRenderedDoubleClick(anchorPosition >= 0
-                ? anchorPosition : block.sourceStart)
+                ? anchorPosition : blockDelegate.block.sourceStart)
               mouse.accepted = true
             }
 
@@ -5135,17 +5166,17 @@ Item {
 
           Text {
             id: headingText
-            visible: block.type === "heading"
+            visible: blockDelegate.block.type === "heading"
             width: parent.width
             height: visible ? Math.ceil(paintedHeight) : 0
-            text: block.html || ""
+            text: blockDelegate.block.html || ""
             baseUrl: root.baseUrl
             textFormat: Text.RichText
             wrapMode: Text.Wrap
             color: root.foreground
             font.family: root.fontFamily
             font.pixelSize: root.bodyPixelSize *
-              (block.level === 1 ? 1.55 : block.level === 2 ? 1.3 : 1.15)
+              (blockDelegate.block.level === 1 ? 1.55 : blockDelegate.block.level === 2 ? 1.3 : 1.15)
             font.bold: true
             lineHeight: root.bodyLineHeightFactor
             lineHeightMode: Text.ProportionalHeight
@@ -5177,10 +5208,10 @@ Item {
 
           Text {
             id: paragraphText
-            visible: block.type === "paragraph"
+            visible: blockDelegate.block.type === "paragraph"
             width: parent.width
             height: visible ? Math.ceil(paintedHeight) : 0
-            text: block.html || ""
+            text: blockDelegate.block.html || ""
             baseUrl: root.baseUrl
             textFormat: Text.RichText
             wrapMode: Text.Wrap
@@ -5219,7 +5250,7 @@ Item {
             id: paragraphContinuationProbe
             visible: false
             width: parent.width
-            text: (block.html || "") + "<br>x"
+            text: (blockDelegate.block.html || "") + "<br>x"
             baseUrl: root.baseUrl
             textFormat: Text.RichText
             wrapMode: Text.Wrap
@@ -5231,17 +5262,18 @@ Item {
 
           ListView {
             id: listContent
-            visible: block.type === "list"
+            visible: blockDelegate.block.type === "list"
             width: parent.width
             height: visible ? contentHeight : 0
             interactive: false
             clip: false
             spacing: 0
 
-            model: block.items || []
+            model: blockDelegate.block.items || []
 
             delegate: Item {
                 id: listItemDelegate
+                required property var modelData
                 property var itemData: modelData
                 property var itemTextReference: itemText
                 property var hitProbeReference: itemHitProbe
@@ -5257,12 +5289,12 @@ Item {
 
                 Row {
                   id: listRow
-                  x: itemData.level * Style.space(24)
+                  x: listItemDelegate.itemData.level * Style.space(24)
                   width: Math.max(0, parent.width - x)
                   spacing: Style.space(7)
 
               Item {
-                    width: itemData.task ? Style.space(16) : Style.space(22)
+                    width: listItemDelegate.itemData.task ? Style.space(16) : Style.space(22)
                     height: Math.max(Style.space(16), itemText.implicitHeight)
 
                     Rectangle {
@@ -5270,11 +5302,11 @@ Item {
                       property bool checked: {
                         var revision = root.taskStateRevision
                         var override = root.taskCheckedOverrides[
-                          "$" + Number(itemData.sourceStart)]
+                          "$" + Number(listItemDelegate.itemData.sourceStart)]
                         return override === undefined
-                          ? Boolean(itemData.checked) : Boolean(override)
+                          ? Boolean(listItemDelegate.itemData.checked) : Boolean(override)
                       }
-                      visible: itemData.task
+                      visible: listItemDelegate.itemData.task
                       anchors.left: parent.left
                       y: Math.max(0,
                         itemText.baselineOffset + root.bodyCapBounds.y +
@@ -5300,21 +5332,21 @@ Item {
 
                       MouseArea {
                         anchors.fill: parent
-                        enabled: itemData.task
+                        enabled: listItemDelegate.itemData.task
                         cursorShape: Qt.PointingHandCursor
                         onClicked: function(mouse) {
-                          root.taskToggled(itemData.sourceStart)
+                          root.taskToggled(listItemDelegate.itemData.sourceStart)
                           mouse.accepted = true
                         }
                       }
                     }
 
                     Text {
-                      visible: !itemData.task
+                      visible: !listItemDelegate.itemData.task
                       anchors.left: parent.left
                       anchors.top: parent.top
                       width: parent.width
-                      text: itemData.ordered ? String(itemData.number) + "." : "•"
+                      text: listItemDelegate.itemData.ordered ? String(listItemDelegate.itemData.number) + "." : "•"
                       color: root.foreground
                       font.family: root.fontFamily
                       font.pixelSize: root.bodyPixelSize
@@ -5324,7 +5356,7 @@ Item {
                     MouseArea {
                       id: markerHitArea
                       anchors.fill: parent
-                      enabled: !itemData.task
+                      enabled: !listItemDelegate.itemData.task
                       acceptedButtons: Qt.LeftButton
                       preventStealing: true
                       hoverEnabled: true
@@ -5338,7 +5370,7 @@ Item {
                       onPressed: function(mouse) {
                         root.beginMouseSelection()
                         anchorPosition = root.listItemFirstSelectablePosition(
-                          itemData)
+                          listItemDelegate.itemData)
                         root.sourcePositionRequested(anchorPosition)
                         if (root.registerRenderedMousePress(anchorPosition) >= 3) {
                           root.selectLineAtSourcePosition(anchorPosition)
@@ -5348,7 +5380,7 @@ Item {
 
                       onDoubleClicked: function(mouse) {
                         root.handleRenderedDoubleClick(
-                          root.listItemFirstSelectablePosition(itemData))
+                          root.listItemFirstSelectablePosition(listItemDelegate.itemData))
                         mouse.accepted = true
                       }
 
@@ -5377,8 +5409,8 @@ Item {
                   Text {
                     id: itemText
                     width: Math.max(0, listRow.width - listRow.spacing -
-                      (itemData.task ? Style.space(16) : Style.space(22)))
-                    text: itemData.html || ""
+                      (listItemDelegate.itemData.task ? Style.space(16) : Style.space(22)))
+                    text: listItemDelegate.itemData.html || ""
                     baseUrl: root.baseUrl
                     textFormat: Text.RichText
                     wrapMode: Text.Wrap
@@ -5393,7 +5425,7 @@ Item {
                       id: itemHitProbe
                       anchors.fill: parent
                       opacity: 0
-                      text: root.plainInline(itemData.plain || "")
+                      text: root.plainInline(listItemDelegate.itemData.plain || "")
                       textFormat: TextEdit.PlainText
                       wrapMode: TextEdit.Wrap
                       readOnly: true
@@ -5417,7 +5449,7 @@ Item {
                       onPressed: function(mouse) {
                         root.beginMouseSelection()
                         anchorPosition = root.listSourcePosition(
-                          itemData, itemHitProbe, mouse.x, mouse.y)
+                          listItemDelegate.itemData, itemHitProbe, mouse.x, mouse.y)
                         root.sourcePositionRequested(anchorPosition)
                         if (root.registerRenderedMousePress(anchorPosition) >= 3) {
                           root.selectLineAtSourcePosition(anchorPosition)
@@ -5428,7 +5460,7 @@ Item {
                       onDoubleClicked: function(mouse) {
                         root.handleRenderedDoubleClick(
                           root.listSourcePosition(
-                            itemData, itemHitProbe, mouse.x, mouse.y))
+                            listItemDelegate.itemData, itemHitProbe, mouse.x, mouse.y))
                         mouse.accepted = true
                       }
 
@@ -5482,7 +5514,7 @@ Item {
 
           Row {
             id: quoteContent
-            visible: block.type === "quote"
+            visible: blockDelegate.block.type === "quote"
             width: parent.width
             height: visible ? implicitHeight : 0
             spacing: Style.space(10)
@@ -5498,7 +5530,7 @@ Item {
               id: quoteText
               width: Math.max(0, quoteContent.width - quoteContent.spacing -
                 Style.space(2))
-              text: block.html || ""
+              text: blockDelegate.block.html || ""
               baseUrl: root.baseUrl
               textFormat: Text.RichText
               wrapMode: Text.Wrap
@@ -5518,8 +5550,8 @@ Item {
                 height: contentHeight
                 opacity: 0
                 text: root.quotePlainPrefix(
-                  root.sourceText.slice(block.sourceStart, block.sourceEnd),
-                  Math.max(0, block.sourceEnd - block.sourceStart))
+                  root.sourceText.slice(blockDelegate.block.sourceStart, blockDelegate.block.sourceEnd),
+                  Math.max(0, blockDelegate.block.sourceEnd - blockDelegate.block.sourceStart))
                 textFormat: TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
                 readOnly: true
@@ -5548,7 +5580,7 @@ Item {
                   }
                   root.beginMouseSelection()
                   anchorPosition = root.quoteSourcePosition(
-                    block, quoteHitProbe, mouse.x, mouse.y)
+                    blockDelegate.block, quoteHitProbe, mouse.x, mouse.y)
                   root.sourcePositionRequested(anchorPosition)
                   if (root.registerRenderedMousePress(anchorPosition) >= 3) {
                     root.selectLineAtSourcePosition(anchorPosition)
@@ -5558,7 +5590,7 @@ Item {
 
                 onDoubleClicked: function(mouse) {
                   root.handleRenderedDoubleClick(root.quoteSourcePosition(
-                    block, quoteHitProbe, mouse.x, mouse.y))
+                    blockDelegate.block, quoteHitProbe, mouse.x, mouse.y))
                   mouse.accepted = true
                 }
 
@@ -5609,7 +5641,7 @@ Item {
 
           Rectangle {
             id: ruleContent
-            visible: block.type === "rule"
+            visible: blockDelegate.block.type === "rule"
             width: parent.width
             height: visible ? Math.max(1, Style.space(1)) : 0
             color: Qt.rgba(root.foreground.r, root.foreground.g,
@@ -5618,7 +5650,7 @@ Item {
 
           Rectangle {
             id: codeContent
-            visible: block.type === "code"
+            visible: blockDelegate.block.type === "code"
             width: parent.width
             height: visible ? codeText.y + codeText.height + Style.space(10) : 0
             radius: Style.space(4)
@@ -5627,13 +5659,13 @@ Item {
 
             Text {
               id: codeLanguageLabel
-              visible: block.type === "code" &&
-                String(block.languageLabel || "") !== ""
+              visible: blockDelegate.block.type === "code" &&
+                String(blockDelegate.block.languageLabel || "") !== ""
               x: Style.space(10)
               y: Style.space(7)
               width: Math.max(0, parent.width - Style.space(20))
               height: visible ? Math.ceil(paintedHeight) : 0
-              text: block.languageLabel || ""
+              text: blockDelegate.block.languageLabel || ""
               color: Qt.rgba(root.accent.r, root.accent.g,
                 root.accent.b, 0.9)
               font.family: root.fontFamily
@@ -5649,10 +5681,10 @@ Item {
                 : Style.space(10)
               width: Math.max(0, parent.width - Style.space(20))
               height: Math.max(implicitHeight,
-                root.codeSourceLineCount(block) *
+                root.codeSourceLineCount(blockDelegate.block) *
                 root.codeLineAdvanceForText(
-                  codeText, root.codeSourceLineCount(block)))
-              text: block.text || ""
+                  codeText, root.codeSourceLineCount(blockDelegate.block)))
+              text: blockDelegate.block.text || ""
               readOnly: true
               selectByMouse: false
               selectByKeyboard: false
@@ -5671,8 +5703,8 @@ Item {
               y: codeText.y
               width: codeText.width
               height: codeText.height
-              text: root.codeHighlightMarkup(block)
-              visible: block.type === "code"
+              text: root.codeHighlightMarkup(blockDelegate.block)
+              visible: blockDelegate.block.type === "code"
               textFormat: Text.StyledText
               wrapMode: Text.Wrap
               color: root.foreground
@@ -5694,7 +5726,7 @@ Item {
               onPressed: function(mouse) {
                 root.beginMouseSelection()
                 anchorPosition = root.codeSourcePosition(
-                  block, mouse.x, mouse.y)
+                  blockDelegate.block, mouse.x, mouse.y)
                 root.sourcePositionRequested(anchorPosition)
                 if (root.registerRenderedMousePress(anchorPosition) >= 3) {
                   root.selectLineAtSourcePosition(anchorPosition)
@@ -5704,7 +5736,7 @@ Item {
 
               onDoubleClicked: function(mouse) {
                 root.handleRenderedDoubleClick(root.codeSourcePosition(
-                  block, mouse.x, mouse.y))
+                  blockDelegate.block, mouse.x, mouse.y))
                 mouse.accepted = true
               }
 
@@ -5730,26 +5762,28 @@ Item {
 
           Column {
             id: tableContent
-            visible: block.type === "table"
+            visible: blockDelegate.block.type === "table"
             width: parent.width
             height: visible ? implicitHeight : 0
 
             Repeater {
               id: tableRows
-              model: block.rows || []
+              model: blockDelegate.block.rows || []
 
               delegate: Row {
                 id: tableRow
+                required property var modelData
+                required property int index
                 property int rowIndex: index
                 property var cellRepeaterReference: tableCells
                 width: tableContent.width
                 property real renderedRequiredHeight: {
-                  var required = Number((block.rowHeights || [])[rowIndex]) ||
+                  var required = Number((blockDelegate.block.rowHeights || [])[rowIndex]) ||
                     Style.space(34)
-                  for (var cellIndex = 0; cellIndex < tableCells.count;
+                  for (let cellIndex = 0; cellIndex < tableCells.count;
                        cellIndex++) {
-                    var cell = tableCells.itemAt(cellIndex)
-                    var cellText = cell && cell.cellTextReference
+                    const cell = tableCells.itemAt(cellIndex) as TableCell
+                    const cellText = cell && cell.cellTextReference
                     if (cellText) {
                       required = Math.max(required,
                         Number(cellText.implicitHeight) + Style.space(14))
@@ -5761,11 +5795,14 @@ Item {
 
                 Repeater {
                   id: tableCells
-                  model: modelData
+                  model: tableRow.modelData
 
-                  delegate: Rectangle {
+                  delegate: TableCell {
+                    id: tableCell
+                    required property var modelData
+                    required property int index
                     property int columnIndex: index
-                    width: (block.columnWidths || [Style.space(90)])[columnIndex] || Style.space(90)
+                    width: (blockDelegate.block.columnWidths || [Style.space(90)])[columnIndex] || Style.space(90)
                     height: tableRow.height
                     color: tableRow.rowIndex === 0
                       ? Qt.rgba(root.foreground.r, root.foreground.g,
@@ -5775,13 +5812,13 @@ Item {
                       root.foreground.b, 0.36)
                     border.width: Math.max(1, Style.space(1))
 
-                    property var cellTextReference: tableCellText
+                    cellTextReference: tableCellText
 
                     Text {
                       id: tableCellText
                       anchors.fill: parent
                       anchors.margins: Style.space(7)
-                      text: modelData.html || ""
+                      text: tableCell.modelData.html || ""
                       baseUrl: root.baseUrl
                       textFormat: Text.RichText
                       wrapMode: Text.Wrap
@@ -5790,9 +5827,9 @@ Item {
                       font.pixelSize: root.bodyPixelSize
                       font.bold: tableRow.rowIndex === 0
                       horizontalAlignment:
-                        String((block.alignments || [])[columnIndex] || "left") === "center"
+                        String((blockDelegate.block.alignments || [])[tableCell.columnIndex] || "left") === "center"
                           ? Text.AlignHCenter
-                          : String((block.alignments || [])[columnIndex] || "left") === "right"
+                          : String((blockDelegate.block.alignments || [])[tableCell.columnIndex] || "left") === "right"
                             ? Text.AlignRight : Text.AlignLeft
                       lineHeight: root.bodyLineHeightFactor
                       lineHeightMode: Text.ProportionalHeight

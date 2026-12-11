@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
@@ -109,7 +111,7 @@ Item {
     codeHighlightPendingCount === 0 && !codeHighlightDispatchPending &&
     layoutSourceText === sourceText
   readonly property bool imagesReady: {
-    for (var index = 0; index < images.length; index++) {
+    for (let index = 0; index < images.length; index++) {
       // A remote image must not delay initial reveal: the user has to be able
       // to see the preview before it can start loading.
       if (images[index].kind === "local" &&
@@ -122,6 +124,7 @@ Item {
   property int parseCompletionCount: 0
   property int optimisticEditCount: 0
   property int parseIdleDelayMs: 40
+  property double lastLayoutRequestAt: 0
   property int mouseSelectionAnchor: -1
   property bool mouseSelectionActive: false
   property bool mouseSelectionUpdatePending: false
@@ -135,9 +138,9 @@ Item {
   property real pendingLinkPressY: 0
   property bool pendingLinkPressMoved: false
   readonly property int mouseDoubleClickInterval: Math.max(1,
-    Number(Qt.styleHints.mouseDoubleClickInterval) || 400)
+    Number(Application.styleHints.mouseDoubleClickInterval) || 400)
   readonly property real linkActivationDragThreshold: Math.max(4,
-    Number(Qt.styleHints.startDragDistance) || 10)
+    Number(Application.styleHints.startDragDistance) || 10)
   readonly property int pointerCursorShape: pointerArea.cursorShape
   readonly property string hoveredLinkTarget: pointerArea.containsMouse
     ? linkTargetForPoint(pointerArea.mouseX, pointerArea.mouseY) : ""
@@ -171,6 +174,7 @@ Item {
   }
 
   function requestLayout() {
+    lastLayoutRequestAt = Date.now()
     styledReconcileTimer.stop()
     pendingStyledReconcileRequestId = -1
     sourceRevision++
@@ -188,6 +192,8 @@ Item {
     if (immediateParseRequested && !parseInFlight) {
       parseDelayTimer.stop()
       dispatchParse()
+    } else if (staleRetryDeadline.running && optimistic) {
+      staleRetryQuietTimer.restart()
     } else if (!interactiveEditsEnabled || (!syntaxTree && !parseInFlight))
       dispatchParse()
     else scheduleDeferredParse()
@@ -233,8 +239,8 @@ Item {
       /<!--[ \t]*jotpin:image[ \t]+width[ \t]*=[ \t]*[0-9]{1,5}[ \t]*-->/ig
     var match = null
     while ((match = metadataPattern.exec(source)) !== null) {
-      var metadataStart = Number(match.index)
-      var metadataEnd = metadataStart + String(match[0]).length
+      const metadataStart = Number(match.index)
+      const metadataEnd = metadataStart + String(match[0]).length
       if ((end > start && start < metadataEnd && end > metadataStart) ||
           (end === start && start >= metadataStart &&
             start <= metadataEnd)) return true
@@ -257,8 +263,8 @@ Item {
     }
 
     var imageModels = Array.isArray(images) ? images : []
-    for (var imageIndex = 0; imageIndex < imageModels.length; imageIndex++) {
-      var image = imageModels[imageIndex] || {}
+    for (let imageIndex = 0; imageIndex < imageModels.length; imageIndex++) {
+      const image = imageModels[imageIndex] || {}
       if (touchesRange(image.sourceStart, image.sourceEnd)) return true
     }
 
@@ -269,10 +275,10 @@ Item {
     var start = Math.max(0, Number(startValue) || 0)
     var end = Math.max(start, Number(endValue) || start)
     var blocks = Array.isArray(codeBlocks) ? codeBlocks : []
-    for (var index = 0; index < blocks.length; index++) {
-      var block = blocks[index] || {}
-      var headerStart = Math.max(0, Number(block.sourceStart) || 0)
-      var headerEnd = Math.max(headerStart, Number(block.codeStart) || 0)
+    for (let index = 0; index < blocks.length; index++) {
+      const block = blocks[index] || {}
+      const headerStart = Math.max(0, Number(block.sourceStart) || 0)
+      const headerEnd = Math.max(headerStart, Number(block.codeStart) || 0)
       if (headerEnd <= headerStart) continue
       if ((end > start && start < headerEnd && end > headerStart) ||
           (end === start && start > headerStart && start < headerEnd))
@@ -290,7 +296,7 @@ Item {
     var taskPattern = /(^|\n)[ \t]*(?:[-+*]|\d+[.)])[ \t]+\[([ xX])\]/g
     var match
     while ((match = taskPattern.exec(source)) !== null) {
-      var statePosition = Number(match.index) + String(match[0]).length - 2
+      const statePosition = Number(match.index) + String(match[0]).length - 2
       if ((end > start && start <= statePosition && end > statePosition) ||
           (end === start && start === statePosition)) return true
     }
@@ -306,9 +312,9 @@ Item {
     var listPattern = /(^|\n)[ \t]*(?:[-+*]|\d+[.)])[ \t]+/g
     var match
     while ((match = listPattern.exec(source)) !== null) {
-      var linePrefixLength = String(match[1] || "").length
-      var markerStart = Number(match.index) + linePrefixLength
-      var markerEnd = Number(match.index) + String(match[0]).length
+      const linePrefixLength = String(match[1] || "").length
+      const markerStart = Number(match.index) + linePrefixLength
+      const markerEnd = Number(match.index) + String(match[0]).length
       if ((end > start && start < markerEnd && end > markerStart) ||
           (end === start && start >= markerStart && start <= markerEnd))
         return true
@@ -368,24 +374,24 @@ Item {
     var contentStart = heading
       ? lineStart + String(heading[0]).length : lineStart
     var candidates = []
-    for (var left = Math.min(sourcePosition - 1, lineEnd - 1);
+    for (let left = Math.min(sourcePosition - 1, lineEnd - 1);
         left >= contentStart; left--)
       candidates.push(left)
-    for (var right = Math.max(previousEnd, contentStart);
+    for (let right = Math.max(previousEnd, contentStart);
         right < lineEnd; right++)
       candidates.push(right)
     var map = Array.isArray(oldSourceToDocumentValue)
       ? oldSourceToDocumentValue : []
-    for (var index = 0; index < candidates.length; index++) {
-      var candidate = candidates[index]
+    for (let index = 0; index < candidates.length; index++) {
+      const candidate = candidates[index]
       if (/\s/.test(previousSource.charAt(candidate))) continue
-      var documentStart = Number(map[candidate])
-      var documentEnd = Number(map[candidate + 1])
+      const documentStart = Number(map[candidate])
+      const documentEnd = Number(map[candidate + 1])
       if (!isFinite(documentStart) || !isFinite(documentEnd) ||
           documentEnd <= documentStart) continue
       nativeDocument.select(documentStart, documentEnd)
-      var referenceFont = nativeDocument.cursorSelection.font
-      var result = {valid: true,
+      const referenceFont = nativeDocument.cursorSelection.font
+      const result = {valid: true,
         pixelSize: Number(referenceFont.pixelSize),
         bold: Boolean(referenceFont.bold)}
       nativeDocument.deselect()
@@ -421,11 +427,11 @@ Item {
     var oldSourceToDocument = oldSourceToDocumentValue || []
     var blocks = Array.isArray(codeBlocks) ? codeBlocks : []
     var targetIndex = -1
-    for (var index = 0; index < blocks.length; index++) {
-      var candidate = blocks[index] || {}
-      var candidateLanguageStart = Math.max(0,
+    for (let index = 0; index < blocks.length; index++) {
+      const candidate = blocks[index] || {}
+      const candidateLanguageStart = Math.max(0,
         Number(candidate.languageStart) || 0)
-      var candidateLanguageEnd = Math.max(candidateLanguageStart,
+      const candidateLanguageEnd = Math.max(candidateLanguageStart,
         Number(candidate.languageEnd) || candidateLanguageStart)
       if (prefix >= candidateLanguageStart &&
           previousEnd <= candidateLanguageEnd) {
@@ -461,7 +467,7 @@ Item {
     var labelPixelSize = Math.max(1, Math.round(bodyPixelSize * 0.8))
     if (previousLabel.length > 0) {
       nativeDocument.select(documentStart, documentStart + previousLabel.length)
-      var previousFont = nativeDocument.cursorSelection.font
+      const previousFont = nativeDocument.cursorSelection.font
       if (Number(previousFont.pixelSize) > 0)
         labelPixelSize = Number(previousFont.pixelSize)
       nativeDocument.deselect()
@@ -473,7 +479,7 @@ Item {
       nativeDocument.insert(documentStart, escapeHtml(nextLabel))
     if (nextLabel.length > 0) {
       nativeDocument.select(documentStart, documentStart + nextLabel.length)
-      var nextFont = nativeDocument.cursorSelection.font
+      const nextFont = nativeDocument.cursorSelection.font
       nextFont.pixelSize = labelPixelSize
       nextFont.bold = !nextProjection.placeholder
       nextFont.italic = Boolean(nextProjection.placeholder)
@@ -486,18 +492,18 @@ Item {
 
     var documentDelta = nextLabel.length - previousLabel.length
     var nextSourceToDocument = new Array(nextSource.length + 1)
-    for (var before = 0; before < languageStart; before++)
+    for (let before = 0; before < languageStart; before++)
       nextSourceToDocument[before] = oldSourceToDocument[before]
-    for (var languageOffset = 0;
+    for (let languageOffset = 0;
         languageOffset <= nextLanguage.length; languageOffset++) {
       nextSourceToDocument[languageStart + languageOffset] = documentStart +
         (nextLanguage.length > 0
           ? Math.round(languageOffset * nextLabel.length /
               nextLanguage.length) : 0)
     }
-    for (var nextPosition = nextLanguageEnd + 1;
+    for (let nextPosition = nextLanguageEnd + 1;
         nextPosition <= nextSource.length; nextPosition++) {
-      var previousPosition = nextPosition - sourceDelta
+      const previousPosition = nextPosition - sourceDelta
       nextSourceToDocument[nextPosition] =
         Number(oldSourceToDocument[previousPosition]) + documentDelta
     }
@@ -507,9 +513,9 @@ Item {
     documentToSource = new Array(nativeDocument.length + 1)
     mapProjectedRun(documentStart, nextLabel.length,
       languageStart, nextLanguage.length)
-    for (var sourcePosition = 0; sourcePosition <= nextSource.length;
+    for (let sourcePosition = 0; sourcePosition <= nextSource.length;
         sourcePosition++) {
-      var mappedDocumentPosition = Number(sourceToDocument[sourcePosition])
+      const mappedDocumentPosition = Number(sourceToDocument[sourcePosition])
       if (isFinite(mappedDocumentPosition) && mappedDocumentPosition >= 0 &&
           mappedDocumentPosition <= nativeDocument.length &&
           documentToSource[mappedDocumentPosition] === undefined)
@@ -518,10 +524,10 @@ Item {
     fillNearestMappings(documentToSource, nativeDocument.length, 0)
 
     var nextBlocks = []
-    for (var blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
-      var previousBlock = blocks[blockIndex] || {}
-      var nextBlock = {}
-      for (var key in previousBlock) nextBlock[key] = previousBlock[key]
+    for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
+      const previousBlock = blocks[blockIndex] || {}
+      const nextBlock = {}
+      for (let key in previousBlock) nextBlock[key] = previousBlock[key]
       if (blockIndex === targetIndex) {
         nextBlock.language = nextLanguage
         nextBlock.languageEnd = Number(previousBlock.languageEnd) + sourceDelta
@@ -567,7 +573,7 @@ Item {
     var previousCharacter = previousSource.charAt(prefix - 1)
     if ((previousCharacter === "#" && /^[ \t]/.test(inserted)) ||
         (previousCharacter === ">" && /^[^>\r\n]/.test(inserted))) {
-      var markerLine = EditorModel.lineBounds(previousSource, prefix)
+      const markerLine = EditorModel.lineBounds(previousSource, prefix)
       if (prefix === markerLine.lineStart + markerLine.line.length &&
           /^ {0,3}(?:#{1,6}|>+)$/.test(markerLine.line)) {
         // These glyphs were visible while the line held only a marker. A
@@ -650,8 +656,8 @@ Item {
     var insertionLineStart = previousSource.lastIndexOf("\n", Math.max(0, prefix - 1)) + 1
     if (/^[ \t]*>/.test(previousSource.slice(insertionLineStart, prefix)))
       insertionColor = cssColor(Qt.rgba(foreground.r, foreground.g, foreground.b, 0.78))
-    for (var colorIndex = 0; colorIndex < inlineCodeSourceRanges.length; colorIndex++) {
-      var colorRange = inlineCodeSourceRanges[colorIndex]
+    for (let colorIndex = 0; colorIndex < inlineCodeSourceRanges.length; colorIndex++) {
+      const colorRange = inlineCodeSourceRanges[colorIndex]
       if (prefix > colorRange.start && previousEnd < colorRange.end) {
         insertionColor = accent
         break
@@ -709,7 +715,7 @@ Item {
       documentInserted = ""
       insertedDocumentOffsets = new Array(inserted.length + 1)
       insertedDocumentOffsets[0] = 0
-      var sourceOffset = 0
+      let sourceOffset = 0
       while (sourceOffset < inserted.length) {
         if (inserted.charAt(sourceOffset) === "\r" &&
             inserted.charAt(sourceOffset + 1) === "\n") {
@@ -734,7 +740,7 @@ Item {
       // RichText insertion treats literal newlines as HTML whitespace. Use
       // a break element for each projected newline so its document offset
       // advances to the next visual row immediately.
-      var fragment = escapeHtml(documentInserted)
+      let fragment = escapeHtml(documentInserted)
       if (insertedDocumentOffsets) fragment = fragment.replace(/\n/g, "<br>")
       else if (/[ \t]/.test(documentInserted))
         fragment = '<span style="white-space: pre-wrap">' + fragment + "</span>"
@@ -757,24 +763,24 @@ Item {
     var documentDelta = documentInserted.length -
       (documentEnd - documentStart)
     var nextSourceToDocument = new Array(nextSource.length + 1)
-    for (var before = 0; before <= prefix; before++)
+    for (let before = 0; before <= prefix; before++)
       nextSourceToDocument[before] = oldSourceToDocument[before]
-    for (var recoveredOffset = 1;
+    for (let recoveredOffset = 1;
         recoveredOffset <= prefix - recoveredWhitespaceStart;
         recoveredOffset++) {
       nextSourceToDocument[recoveredWhitespaceStart + recoveredOffset] =
         documentStart + recoveredOffset
     }
     var recoveredDocumentLength = recoveredDocumentPrefix.length
-    for (var insertedOffset = 1; insertedOffset <= inserted.length;
+    for (let insertedOffset = 1; insertedOffset <= inserted.length;
         insertedOffset++)
       nextSourceToDocument[prefix + insertedOffset] =
         documentStart + recoveredDocumentLength + (insertedDocumentOffsets
           ? Number(insertedDocumentOffsets[insertedOffset])
           : insertedOffset)
-    for (var nextPosition = nextEnd; nextPosition <= nextSource.length;
+    for (let nextPosition = nextEnd; nextPosition <= nextSource.length;
         nextPosition++) {
-      var previousPosition = nextPosition - sourceDelta
+      const previousPosition = nextPosition - sourceDelta
       nextSourceToDocument[nextPosition] =
         Number(oldSourceToDocument[previousPosition]) + documentDelta
     }
@@ -987,20 +993,20 @@ Item {
       return {imageIdentity: JSON.stringify([kind, url]), imageKind: kind, imageUrl: url}
     })
     var remaining = new Map()
-    for (var row of rows)
+    for (const row of rows)
       remaining.set(row.imageIdentity, (remaining.get(row.imageIdentity) || 0) + 1)
     var discard = []
-    for (var old = 0; old < imageDelegateRows.count; old++) {
-      var identity = imageDelegateRows.get(old).imageIdentity
-      var count = remaining.get(identity) || 0
+    for (let old = 0; old < imageDelegateRows.count; old++) {
+      const identity = imageDelegateRows.get(old).imageIdentity
+      const count = remaining.get(identity) || 0
       if (count) remaining.set(identity, count - 1)
       else discard.push(old)
     }
-    for (var drop = discard.length - 1; drop >= 0; drop--)
+    for (let drop = discard.length - 1; drop >= 0; drop--)
       imageDelegateRows.remove(discard[drop])
-    for (var next = 0; next < rows.length; next++) {
-      var row = rows[next]
-      var current = next
+    for (let next = 0; next < rows.length; next++) {
+      const row = rows[next]
+      let current = next
       while (current < imageDelegateRows.count &&
           imageDelegateRows.get(current).imageIdentity !== row.imageIdentity)
         current++
@@ -1011,7 +1017,7 @@ Item {
 
   function remoteFailureKindAt(index) {
     var model = images[index]
-    var delegate = imageDelegates.itemAt(index)
+    var delegate = imageDelegates.itemAt(index) as ImageDelegate
     return model && model.kind === "remote" && delegate &&
       delegate.ownerUrl === String(model.url || "") ? delegate.failureKind : ""
   }
@@ -1070,7 +1076,7 @@ Item {
     imageLoadStates = nextStates
     var resolved = imageSourceUrl(model)
     if (model.kind === "local" && resolved) {
-      var nextCache = Object.assign({}, imageLoadCache)
+      const nextCache = Object.assign({}, imageLoadCache)
       nextCache[resolved] = state
       imageLoadCache = nextCache
     }
@@ -1086,7 +1092,7 @@ Item {
   function effectiveImageSize(index) {
     var model = images[index] || {}
     if (imageLoadStateAt(index) === "error" && remoteFailureKindAt(index)) {
-      var cardWidth = Math.min(320, Math.max(48, width - horizontalPadding * 2))
+      const cardWidth = Math.min(320, Math.max(48, width - horizontalPadding * 2))
       return {width: cardWidth, height: cardWidth >= 292 ? 85
         : cardWidth >= 190 ? 156 : 198}
     }
@@ -1094,7 +1100,7 @@ Item {
     if (!natural || natural.width <= 0 || natural.height <= 0) {
       if (model.kind !== "remote") return null
       // Before the real image loads, reserve a compact slot in the document.
-      var slotWidth = Math.min(Math.max(48, width - horizontalPadding * 2),
+      const slotWidth = Math.min(Math.max(48, width - horizontalPadding * 2),
         Number(model.width) || 168)
       return {width: slotWidth, height: Math.max(32, Math.round(slotWidth * 9 / 16))}
     }
@@ -1137,16 +1143,17 @@ Item {
     function visit(node) {
       if (!node || found >= 0) return
       if (String(node.type || "") === "table") {
-        var position = node.position || {}
-        var start = position.start || {}
-        if (Number(start.offset) === target) {
+        if (Number(node.position?.start?.offset) === target) {
           found = ordinal
           return
         }
         ordinal++
       }
       var children = Array.isArray(node.children) ? node.children : []
-      for (var index = 0; index < children.length; index++)
+      // Qt 6.12.1 qmllint skips member checks when a nested JS function
+      // declares a block-scoped local. Keep this index function-scoped.
+      var index
+      for (index = 0; index < children.length; index++)
         visit(children[index])
     }
 
@@ -1222,7 +1229,7 @@ Item {
     var blocks = Array.isArray(codeBlocks) ? codeBlocks : []
     var results = Array.isArray(codeHighlightResults)
       ? codeHighlightResults : []
-    for (var pendingIndex = 0; pendingIndex < blocks.length;
+    for (let pendingIndex = 0; pendingIndex < blocks.length;
          pendingIndex++) {
       // Keep the already-painted, optimistically updated code document until
       // Highlight.js has resolved every block for this exact source revision.
@@ -1231,21 +1238,21 @@ Item {
       if (results[pendingIndex] === undefined) return false
     }
     var usedCodeFallback = false
-    for (var index = 0; index < blocks.length; index++) {
-      var block = blocks[index] || {}
-      var token = String(block.token || "")
+    for (let index = 0; index < blocks.length; index++) {
+      const block = blocks[index] || {}
+      const token = String(block.token || "")
       if (!token) continue
-      var highlighted = results[index]
-      var replacement = highlighted !== undefined && String(highlighted)
+      const highlighted = results[index]
+      let replacement = highlighted !== undefined && String(highlighted)
         ? String(highlighted) : String(block.fallbackHtml || "")
       if (highlighted === undefined || !String(highlighted))
         usedCodeFallback = true
-      var languageProjection = codeLanguageProjection(block.language)
-      var languageLabel = String(languageProjection.label || "")
-      var languageColor = languageProjection.placeholder
+      const languageProjection = codeLanguageProjection(block.language)
+      const languageLabel = String(languageProjection.label || "")
+      const languageColor = languageProjection.placeholder
         ? cssColor(Qt.rgba(foreground.r, foreground.g, foreground.b, 0.48))
         : cssColor(accent)
-      var languageMarkup = languageProjection.placeholder
+      const languageMarkup = languageProjection.placeholder
         ? '<i>' + escapeHtml(languageLabel) + '</i>'
         : '<b>' + escapeHtml(languageLabel) + '</b>'
       replacement = '<font color="' + languageColor + '"><small>' +
@@ -1283,8 +1290,8 @@ Item {
       return
     }
     codeHighlightDispatchPending = false
-    for (var index = 0; index < blocks.length; index++) {
-      var block = blocks[index] || {}
+    for (let index = 0; index < blocks.length; index++) {
+      const block = blocks[index] || {}
       codeHighlightWorker.sendMessage({
         type: "highlight",
         key: String(parseRequestId) + ":" + String(index),
@@ -1303,6 +1310,11 @@ Item {
 
   function scheduleStyledReconcile(requestIdValue) {
     pendingStyledReconcileRequestId = Number(requestIdValue)
+    // Count the work already spent parsing toward the input idle period.
+    // The timer still defers repaint to another event even when it has elapsed.
+    var elapsed = Math.max(0, Date.now() - lastLayoutRequestAt)
+    styledReconcileTimer.interval = Math.max(0,
+      Math.max(60, parseIdleDelayMs) - elapsed)
     styledReconcileTimer.restart()
   }
 
@@ -1326,6 +1338,9 @@ Item {
       parsePending = true
       return
     }
+    parseDelayTimer.stop()
+    staleRetryQuietTimer.stop()
+    staleRetryDeadline.stop()
     parsePending = false
     parseInFlight = true
     parseDispatchCount++
@@ -1343,13 +1358,13 @@ Item {
     var leafInsideTable = Boolean(insideTable) || type === "table"
     var children = Array.isArray(node.children) ? node.children : []
     if (children.length > 0) {
-      for (var childIndex = 0; childIndex < children.length; childIndex++)
+      for (let childIndex = 0; childIndex < children.length; childIndex++)
         collectLeafSegments(children[childIndex], result, leafInsideTable,
           currentImageState)
       if ((type === "link" || type === "linkReference" || type === "heading" ||
           type === "emphasis" || type === "strong" || type === "delete") &&
           node.position) {
-        var last = children[children.length - 1].position
+        const last = children[children.length - 1].position
         if (last && last.end.offset < node.position.end.offset)
           result.push({type: "hiddenTail", start: last.end.offset,
             end: node.position.end.offset})
@@ -1367,7 +1382,7 @@ Item {
         insideTable: leafInsideTable
       })
     } else if (type === "image" || type === "imageReference") {
-      var imageIndex = currentImageState[Number(node.position.start.offset)]
+      const imageIndex = currentImageState[Number(node.position.start.offset)]
       if (imageIndex === undefined) return
       result.push({
         type: "image",
@@ -1380,17 +1395,15 @@ Item {
     }
   }
 
-  function mapRun(documentStart, sourceStart, length) {
+  function mapRun(documentMap, sourceMap, documentStart, sourceStart, length) {
     var count = Math.max(0, Number(length) || 0)
-    var documentMap = documentToSource
-    var sourceMap = sourceToDocument
     // The maps are sized once per rebuild. Use their bounds for this run so
     // each character lookup stays in JavaScript.
     var documentEnd = documentMap.length - 1
     var sourceEnd = sourceMap.length - 1
-    for (var offset = 0; offset <= count; offset++) {
-      var documentPosition = Math.max(0, Math.min(documentStart + offset, documentEnd))
-      var sourcePosition = Math.max(0, Math.min(sourceStart + offset, sourceEnd))
+    for (let offset = 0; offset <= count; offset++) {
+      const documentPosition = Math.max(0, Math.min(documentStart + offset, documentEnd))
+      const sourcePosition = Math.max(0, Math.min(sourceStart + offset, sourceEnd))
       documentMap[documentPosition] = sourcePosition
       sourceMap[sourcePosition] = documentPosition
     }
@@ -1398,38 +1411,42 @@ Item {
 
   function mapProjectedRun(documentStart, documentLength,
       sourceStart, sourceLength) {
+    var documentMap = documentToSource
+    var sourceMap = sourceToDocument
+    var documentEnd = documentMap.length - 1
+    var sourceEnd = sourceMap.length - 1
     var safeDocumentLength = Math.max(0, Number(documentLength) || 0)
     var safeSourceLength = Math.max(0, Number(sourceLength) || 0)
-    for (var documentOffset = 0; documentOffset <= safeDocumentLength;
+    for (let documentOffset = 0; documentOffset <= safeDocumentLength;
          documentOffset++) {
-      var sourceOffset = safeDocumentLength > 0
+      const sourceOffset = safeDocumentLength > 0
         ? Math.round(documentOffset * safeSourceLength / safeDocumentLength) : 0
-      documentToSource[clampDocumentPosition(documentStart + documentOffset)] =
-        clampSourcePosition(sourceStart + sourceOffset)
+      documentMap[Math.max(0, Math.min(documentStart + documentOffset, documentEnd))] =
+        Math.max(0, Math.min(sourceStart + sourceOffset, sourceEnd))
     }
-    for (var sourceOffset = 0; sourceOffset <= safeSourceLength;
+    for (let sourceOffset = 0; sourceOffset <= safeSourceLength;
          sourceOffset++) {
-      var documentOffset = safeSourceLength > 0
+      const documentOffset = safeSourceLength > 0
         ? Math.round(sourceOffset * safeDocumentLength / safeSourceLength) : 0
-      sourceToDocument[clampSourcePosition(sourceStart + sourceOffset)] =
-        clampDocumentPosition(documentStart + documentOffset)
+      sourceMap[Math.max(0, Math.min(sourceStart + sourceOffset, sourceEnd))] =
+        Math.max(0, Math.min(documentStart + documentOffset, documentEnd))
     }
   }
 
   function mapCodeLanguageLabels() {
     var blocks = Array.isArray(codeBlocks) ? codeBlocks : []
     var documentSearch = 0
-    for (var index = 0; index < blocks.length; index++) {
-      var block = blocks[index] || {}
-      var projection = codeLanguageProjection(block.language)
-      var label = String(projection.label || "")
-      var languageStart = clampSourcePosition(block.languageStart)
-      var languageEnd = clampSourcePosition(block.languageEnd)
+    for (let index = 0; index < blocks.length; index++) {
+      const block = blocks[index] || {}
+      const projection = codeLanguageProjection(block.language)
+      const label = String(projection.label || "")
+      const languageStart = clampSourcePosition(block.languageStart)
+      const languageEnd = clampSourcePosition(block.languageEnd)
       if (!label || languageEnd < languageStart) continue
 
-      var codeStart = clampSourcePosition(block.codeStart)
-      var codeDocumentPosition = sourceToDocument[codeStart]
-      var labelDocumentPosition = -1
+      const codeStart = clampSourcePosition(block.codeStart)
+      const codeDocumentPosition = sourceToDocument[codeStart]
+      let labelDocumentPosition = -1
       if (codeDocumentPosition !== undefined &&
           Number(codeDocumentPosition) >= documentSearch) {
         labelDocumentPosition = documentPlainText.lastIndexOf(
@@ -1450,7 +1467,7 @@ Item {
       // of a preceding synthetic blank row. Without this explicit boundary,
       // the final blank newline and the opening fence can share one caret row,
       // making the blank row impossible to distinguish or select visually.
-      var fenceStart = clampSourcePosition(block.sourceStart)
+      const fenceStart = clampSourcePosition(block.sourceStart)
       sourceToDocument[fenceStart] = labelDocumentPosition
 
       // An empty fenced body has no leaf text for mapLeafSegment() to anchor.
@@ -1458,7 +1475,7 @@ Item {
       // language header instead of letting nearest-neighbor filling collapse
       // it back onto the end of the header label.
       if (String(block.code || "") === "") {
-        var emptyCodeDocumentPosition = clampDocumentPosition(
+        const emptyCodeDocumentPosition = clampDocumentPosition(
           labelDocumentPosition + label.length + 1)
         sourceToDocument[codeStart] = emptyCodeDocumentPosition
         documentToSource[emptyCodeDocumentPosition] = codeStart
@@ -1479,20 +1496,21 @@ Item {
           end: Number(node.position.end.offset)
         })
       }
-      for (var index = 0; index < children.length; index++)
+      var index
+      for (index = 0; index < children.length; index++)
         collect(children[index])
     }
     collect(syntaxTree)
 
     var documentSearch = 0
-    for (var itemIndex = 0; itemIndex < emptyItems.length; itemIndex++) {
-      var item = emptyItems[itemIndex]
-      var slot = documentPlainText.indexOf(
+    for (let itemIndex = 0; itemIndex < emptyItems.length; itemIndex++) {
+      const item = emptyItems[itemIndex]
+      const slot = documentPlainText.indexOf(
         emptyListItemSlotMarker, documentSearch)
       if (slot < 0) break
-      var markerText = sourceText.slice(item.start, item.end)
-      var markerLength = Math.max(1, markerText.length)
-      var markerStart = Math.max(documentSearch, slot - markerLength)
+      const markerText = sourceText.slice(item.start, item.end)
+      const markerLength = Math.max(1, markerText.length)
+      const markerStart = Math.max(documentSearch, slot - markerLength)
       mapProjectedRun(markerStart, slot - markerStart,
         item.start, item.end - item.start)
       sourceToDocument[clampSourcePosition(item.end)] = slot
@@ -1527,51 +1545,54 @@ Item {
 
   function mapLeafSegment(segment, searchState, layoutSource, layoutText) {
     var value = String(segment.value || "")
-    var sourceStart = clampSourcePosition(segment.start)
-    var sourceEnd = clampSourcePosition(segment.end)
+    var sourceStart = Math.max(0, Math.min(Number(segment.start) || 0,
+      layoutSource.length))
+    var sourceEnd = Math.max(0, Math.min(Number(segment.end) || 0,
+      layoutSource.length))
     var sourceSlice = layoutSource.slice(sourceStart, sourceEnd)
     var valueOffset = sourceSlice.indexOf(value)
     var contentSourceStart = valueOffset >= 0
       ? sourceStart + valueOffset : sourceStart
     var sourceMap = sourceToDocument
+    var documentMap = documentToSource
 
     if (segment.type === "hiddenTail") {
-      var endPosition = sourceMap[sourceStart]
+      const endPosition = sourceMap[sourceStart]
       if (endPosition !== undefined)
-        for (var offset = sourceStart + 1; offset <= sourceEnd; offset++)
+        for (let offset = sourceStart + 1; offset <= sourceEnd; offset++)
           sourceMap[offset] = endPosition
       return
     }
     if (segment.type === "placeholder" || segment.type === "blank") {
-      var slot = layoutText.indexOf(value, searchState.document)
+      const slot = layoutText.indexOf(value, searchState.document)
       if (slot >= 0) {
         mapProjectedRun(slot, 0, sourceStart, sourceEnd - sourceStart)
-        if (segment.type === "placeholder") documentToSource[slot] = sourceEnd
+        if (segment.type === "placeholder") documentMap[slot] = sourceEnd
         searchState.document = slot + 1
       }
       return
     }
     if (segment.type === "thematicBreak") {
-      var previous = searchState.document
+      let previous = searchState.document
       while (layoutText.charAt(previous) === "\ufdd1") previous++
-      var separator = layoutText.indexOf("\u2029", previous)
+      const separator = layoutText.indexOf("\u2029", previous)
       // QTextDocument represents an HR as an empty block. Its first caret
       // position follows the preceding paragraph's separator.
-      var rule = searchState.document === 0 && !searchState.leadingRule
+      const rule = searchState.document === 0 && !searchState.leadingRule
         ? 0 : separator >= 0 ? separator + 1 : previous
       mapProjectedRun(rule, 0, sourceStart, sourceEnd - sourceStart)
-      documentToSource[rule] = sourceEnd
+      documentMap[rule] = sourceEnd
       searchState.document = rule
       searchState.leadingRule = true
       return
     }
 
     if (segment.type === "image") {
-      var imageIndex = Math.max(0, Number(segment.imageIndex) || 0)
-      var imageState = imageLoadStateAt(imageIndex)
-      var caption = String(segment.value || "")
+      const imageIndex = Math.max(0, Number(segment.imageIndex) || 0)
+      const imageState = imageLoadStateAt(imageIndex)
+      const caption = String(segment.value || "")
       if (imageHasDocumentObject(imageIndex)) {
-        var imageDocumentPosition = layoutText.indexOf(
+        const imageDocumentPosition = layoutText.indexOf(
           "\ufffc", searchState.document)
         if (imageDocumentPosition >= 0) {
           mapProjectedRun(imageDocumentPosition, 1,
@@ -1579,8 +1600,8 @@ Item {
           searchState.document = imageDocumentPosition + 1
         }
       } else {
-        var fallback = imageFallbackText(imageIndex, imageState)
-        var fallbackPosition = fallback
+        const fallback = imageFallbackText(imageIndex, imageState)
+        const fallbackPosition = fallback
           ? layoutText.indexOf(fallback, searchState.document) : -1
         if (fallbackPosition >= 0) {
           mapProjectedRun(fallbackPosition, fallback.length,
@@ -1588,18 +1609,19 @@ Item {
           searchState.document = fallbackPosition + fallback.length
         }
       }
-      var captionPosition = caption
+      const captionPosition = caption
         ? layoutText.indexOf(caption, searchState.document) : -1
       if (captionPosition >= 0) {
-        var captionSourceOffset = sourceSlice.indexOf(caption)
-        var captionSourceStart = captionSourceOffset >= 0
+        const captionSourceOffset = sourceSlice.indexOf(caption)
+        const captionSourceStart = captionSourceOffset >= 0
           ? sourceStart + captionSourceOffset : sourceStart
-        mapRun(captionPosition, captionSourceStart, caption.length)
+        mapRun(documentMap, sourceMap, captionPosition, captionSourceStart,
+          caption.length)
         if (imageHasDocumentObject(imageIndex)) {
-          sourceToDocument[sourceStart] = captionPosition
-          sourceToDocument[sourceEnd] = captionPosition + caption.length
+          sourceMap[sourceStart] = captionPosition
+          sourceMap[sourceEnd] = captionPosition + caption.length
         }
-        documentToSource[captionPosition + caption.length] = sourceEnd
+        documentMap[captionPosition + caption.length] = sourceEnd
         searchState.document = captionPosition + caption.length
       }
       return
@@ -1609,10 +1631,11 @@ Item {
     // value, including its newlines and otherwise-collapsible whitespace, so
     // every source column in a fence remains directly editable.
     if (segment.type === "code" && valueOffset >= 0) {
-      var codeDocumentPosition = normalizedDocumentText(
+      const codeDocumentPosition = normalizedDocumentText(
         layoutText).indexOf(value, searchState.document)
       if (codeDocumentPosition >= 0) {
-        mapRun(codeDocumentPosition, contentSourceStart, value.length)
+        mapRun(documentMap, sourceMap, codeDocumentPosition,
+          contentSourceStart, value.length)
         searchState.document = codeDocumentPosition + value.length
         return
       }
@@ -1623,19 +1646,20 @@ Item {
     var sourceSearch = Math.max(0, contentSourceStart - sourceStart)
     var lastDocumentEnd = -1
     while ((match = expression.exec(value)) !== null) {
-      var token = String(match[0] || "")
+      const token = String(match[0] || "")
       if (!token) continue
-      var documentPosition = layoutText.indexOf(token,
+      const documentPosition = layoutText.indexOf(token,
         searchState.document)
       if (documentPosition < 0) {
         lastDocumentEnd = -1
         continue
       }
-      var localSourcePosition = sourceSlice.indexOf(token, sourceSearch)
-      var tokenSourceStart = localSourcePosition >= 0
+      const localSourcePosition = sourceSlice.indexOf(token, sourceSearch)
+      const tokenSourceStart = localSourcePosition >= 0
         ? sourceStart + localSourcePosition
         : Math.min(sourceEnd, contentSourceStart + Number(match.index))
-      mapRun(documentPosition, tokenSourceStart, token.length)
+      mapRun(documentMap, sourceMap, documentPosition, tokenSourceStart,
+        token.length)
       searchState.document = documentPosition + token.length
       lastDocumentEnd = searchState.document
       sourceSearch = Math.max(sourceSearch,
@@ -1646,36 +1670,29 @@ Item {
     if (lastDocumentEnd >= 0 && sourceSearch < sourceSlice.length &&
         (segment.type === "text" || segment.type === "inlineCode") &&
         !/[\r\n]/.test(sourceSlice.slice(sourceSearch))) {
-      for (var tail = sourceStart + sourceSearch + 1; tail <= sourceEnd; tail++)
+      for (let tail = sourceStart + sourceSearch + 1; tail <= sourceEnd; tail++)
         sourceMap[tail] = lastDocumentEnd
     }
   }
 
   function fillNearestMappings(map, maximum, fallback) {
-    var next = new Array(maximum + 1)
-    var followingIndex = -1
-    for (var reverse = maximum; reverse >= 0; reverse--) {
-      if (map[reverse] !== undefined && Number(map[reverse]) >= 0)
-        followingIndex = reverse
-      next[reverse] = followingIndex
-    }
-    var previousValue = -1
     var previousIndex = -1
-    for (var index = 0; index <= maximum; index++) {
-      if (map[index] !== undefined && Number(map[index]) >= 0) {
-        previousValue = Number(map[index])
-        previousIndex = index
-        continue
-      }
-      followingIndex = next[index]
-      var followingValue = followingIndex >= 0
-        ? Number(map[followingIndex]) : -1
-      if (previousValue < 0) map[index] = followingValue >= 0
-        ? followingValue : fallback
-      else if (followingValue < 0) map[index] = previousValue
-      else map[index] = index - previousIndex <= followingIndex - index
-        ? previousValue : followingValue
+    var previousValue = fallback
+    for (let index = 0; index <= maximum; index++) {
+      const value = Number(map[index])
+      if (!(value >= 0)) continue
+      // Fill each gap only when both ends are known. Ties use the left end.
+      const middle = previousIndex < 0 ? -1 :
+        previousIndex + Math.floor((index - previousIndex) / 2)
+      for (let offset = previousIndex + 1; offset <= middle; offset++)
+        map[offset] = previousValue
+      for (let offset = middle + 1; offset < index; offset++)
+        map[offset] = value
+      previousIndex = index
+      previousValue = value
     }
+    for (let offset = previousIndex + 1; offset <= maximum; offset++)
+      map[offset] = previousValue
   }
 
   function rebuildMappings(requestId) {
@@ -1690,20 +1707,20 @@ Item {
     documentToSource = new Array(documentLength + 1)
     var segments = []
     var imagesBySource = {}
-    for (var imageIndex = 0; imageIndex < images.length; imageIndex++)
+    for (let imageIndex = 0; imageIndex < images.length; imageIndex++)
       imagesBySource[Number(images[imageIndex].sourceStart)] = imageIndex
     collectLeafSegments(syntaxTree, segments, false, imagesBySource)
     inlineCodeSourceRanges = segments.filter(function(segment) {
       return segment.type === "inlineCode"
     }).map(function(segment) { return {start: segment.start, end: segment.end} })
     var searchState = {document: 0}
-    for (var segmentIndex = 0; segmentIndex < segments.length; segmentIndex++) {
-      var segment = segments[segmentIndex]
+    for (let segmentIndex = 0; segmentIndex < segments.length; segmentIndex++) {
+      const segment = segments[segmentIndex]
       // GFM can discard surplus table cells. Keep their tokens from jumping
       // past the next segment to a later occurrence in the document.
       if (segment.insideTable && segmentIndex + 1 < segments.length) {
-        var nextSegment = segments[segmentIndex + 1]
-        var documentBoundary = exactSegmentDocumentPosition(
+        const nextSegment = segments[segmentIndex + 1]
+        const documentBoundary = exactSegmentDocumentPosition(
           nextSegment, searchState.document, layoutText)
         if (documentBoundary >= 0 && segment.value !== nextSegment.value &&
             firstSegmentDocumentPosition(segment, searchState.document,
@@ -1773,22 +1790,22 @@ Item {
     var models = Array.isArray(images) ? images : []
     var nextRects = new Array(models.length)
     var documentSearch = 0
-    for (var index = 0; index < models.length; index++) {
-      var model = models[index] || {}
+    for (let index = 0; index < models.length; index++) {
+      const model = models[index] || {}
       if (!imageHasDocumentObject(index)) continue
-      var documentPosition = documentPlainText.indexOf(
+      const documentPosition = documentPlainText.indexOf(
         "\ufffc", documentSearch)
       if (documentPosition < 0) break
       documentSearch = documentPosition + 1
-      var start = documentRectangle(documentPosition)
-      var after = documentRectangle(documentPosition + 1)
+      const start = documentRectangle(documentPosition)
+      const after = documentRectangle(documentPosition + 1)
       if (!start || !after) continue
-      var size = effectiveImageSize(index)
-      var sameRow = Math.abs(Number(after.y) - Number(start.y)) <= 0.75
+      const size = effectiveImageSize(index)
+      const sameRow = Math.abs(Number(after.y) - Number(start.y)) <= 0.75
       // A full-width image can put the following caret on the next row.
       // Its intrinsic aspect ratio still gives us its actual object bounds.
-      var imageWidth = size ? size.width : sameRow ? Number(after.x) - Number(start.x) : 0
-      var imageHeight = size ? size.height : Number(start.height) - Math.max(1, bodyPixelSize * 0.3)
+      const imageWidth = size ? size.width : sameRow ? Number(after.x) - Number(start.x) : 0
+      const imageHeight = size ? size.height : Number(start.height) - Math.max(1, bodyPixelSize * 0.3)
       if (!isFinite(imageWidth) || !isFinite(imageHeight) ||
           imageWidth < 2 || imageHeight < 2) continue
       nextRects[index] = {
@@ -1827,8 +1844,8 @@ Item {
     var x = Number(pointX)
     var y = Number(pointY)
     if (!isFinite(x) || !isFinite(y)) return -1
-    for (var index = imageRects.length - 1; index >= 0; index--) {
-      var rect = imageRects[index]
+    for (let index = imageRects.length - 1; index >= 0; index--) {
+      const rect = imageRects[index]
       if (rect && x >= Number(rect.x) &&
           x <= Number(rect.x) + Number(rect.width) &&
           y >= Number(rect.y) && y <= Number(rect.y) + Number(rect.height))
@@ -1844,27 +1861,28 @@ Item {
       return
     }
     var source = String(sourceText || "")
+    var layoutText = documentPlainText
     var taskPattern = /(^|\n)([ \t]*(?:[-+*]|\d+[.)])[ \t]+\[([ xX])\][ \t]+)/g
     var match
     var documentSearch = 0
     var nextRects = []
     while ((match = taskPattern.exec(source)) !== null) {
-      var sourceStart = Number(match.index) + String(match[1] || "").length
-      var contentStart = sourceStart + String(match[2] || "").length
-      var checked = String(match[3] || "").toLowerCase() === "x"
-      var documentPosition = documentPlainText.indexOf("☐", documentSearch)
+      const sourceStart = Number(match.index) + String(match[1] || "").length
+      const contentStart = sourceStart + String(match[2] || "").length
+      const checked = String(match[3] || "").toLowerCase() === "x"
+      const documentPosition = layoutText.indexOf("☐", documentSearch)
       if (documentPosition < 0) break
       documentSearch = documentPosition + 1
 
-      var glyph = documentRectangle(documentPosition)
-      var content = cursorRectangleForSource(contentStart)
+      const glyph = documentRectangle(documentPosition)
+      const content = cursorRectangleForSource(contentStart)
       if (!glyph || !content) continue
-      var size = Math.max(11, Number(taskCheckboxSize) || 11)
-      var lineHeight = Math.max(size, Number(content.height) || bodyPixelSize)
-      var boxX = Number(glyph.x)
-      var boxY = Number(content.y) + (lineHeight - size) / 2
-      var hitX = Math.max(horizontalPadding, boxX - 5)
-      var hitRight = Math.max(boxX + size + 5, Number(content.x) - 2)
+      const size = Math.max(11, Number(taskCheckboxSize) || 11)
+      const lineHeight = Math.max(size, Number(content.height) || bodyPixelSize)
+      const boxX = Number(glyph.x)
+      const boxY = Number(content.y) + (lineHeight - size) / 2
+      const hitX = Math.max(horizontalPadding, boxX - 5)
+      const hitRight = Math.max(boxX + size + 5, Number(content.x) - 2)
       nextRects.push({
         sourceStart: sourceStart,
         contentStart: contentStart,
@@ -1887,8 +1905,8 @@ Item {
     var x = Number(pointX)
     var y = Number(pointY)
     if (!isFinite(x) || !isFinite(y)) return -1
-    for (var index = taskCheckboxRects.length - 1; index >= 0; index--) {
-      var rect = taskCheckboxRects[index]
+    for (let index = taskCheckboxRects.length - 1; index >= 0; index--) {
+      const rect = taskCheckboxRects[index]
       if (rect && x >= Number(rect.hitX) &&
           x <= Number(rect.hitX) + Number(rect.hitWidth) &&
           y >= Number(rect.hitY) &&
@@ -1980,12 +1998,12 @@ Item {
   function sourcePositionForDocument(documentPosition) {
     if (!layoutMatchesCurrentInput()) return 0
     if (documentToSource.length === 0) {
-      var documentLength = nativeDocument.length
-      var sourceMap = sourceToDocument
-      var reverseMap = new Array(documentLength + 1)
-      for (var sourcePosition = 0; sourcePosition < sourceMap.length;
+      const documentLength = nativeDocument.length
+      const sourceMap = sourceToDocument
+      const reverseMap = new Array(documentLength + 1)
+      for (let sourcePosition = 0; sourcePosition < sourceMap.length;
           sourcePosition++) {
-        var mapped = Number(sourceMap[sourcePosition])
+        const mapped = Number(sourceMap[sourcePosition])
         if (isFinite(mapped) && mapped >= 0 && mapped <= documentLength)
           reverseMap[mapped] = sourcePosition
       }
@@ -2006,12 +2024,18 @@ Item {
   }
 
   function trailingWhitespaceRun(sourcePosition) {
-    var position = clampSourcePosition(sourcePosition)
+    var source = sourceText
+    var position = Math.max(0, Math.min(sourcePosition, source.length))
+    // An ordinary text position cannot be in, or end, trailing whitespace.
+    const current = source.charAt(position)
+    const previous = source.charAt(position - 1)
+    if (current !== " " && current !== "\t" &&
+        previous !== " " && previous !== "\t") return null
     var lineStart = position > 0
-      ? sourceText.lastIndexOf("\n", position - 1) + 1 : 0
-    var lineEnd = sourceText.indexOf("\n", position)
-    if (lineEnd < 0) lineEnd = sourceText.length
-    var line = sourceText.slice(lineStart, lineEnd)
+      ? source.lastIndexOf("\n", position - 1) + 1 : 0
+    var lineEnd = source.indexOf("\n", position)
+    if (lineEnd < 0) lineEnd = source.length
+    var line = source.slice(lineStart, lineEnd)
     var match = /[ \t]+$/.exec(line)
     if (!match) return null
     var whitespaceStart = lineStart + Number(match.index)
@@ -2022,7 +2046,7 @@ Item {
   function whitespaceAdvance(startPosition, endPosition) {
     var text = sourceText.slice(startPosition, endPosition)
     var columns = 0
-    for (var index = 0; index < text.length; index++)
+    for (let index = 0; index < text.length; index++)
       columns += text.charAt(index) === "\t" ? 4 : 1
     return columns * cursorWidth(" ", fontFamily)
   }
@@ -2034,8 +2058,8 @@ Item {
     var regionHigh = regions.length - 1
     var region = null
     while (regionLow <= regionHigh) {
-      var regionIndex = Math.floor((regionLow + regionHigh) / 2)
-      var candidateRegion = regions[regionIndex] || {}
+      const regionIndex = Math.floor((regionLow + regionHigh) / 2)
+      const candidateRegion = regions[regionIndex] || {}
       if (position < Number(candidateRegion.sourceStart)) {
         regionHigh = regionIndex - 1
       } else if (position > Number(candidateRegion.sourceEnd)) {
@@ -2051,8 +2075,8 @@ Item {
     var rowLow = 0
     var rowHigh = rows.length - 1
     while (rowLow <= rowHigh) {
-      var rowIndex = Math.floor((rowLow + rowHigh) / 2)
-      var row = rows[rowIndex] || {}
+      const rowIndex = Math.floor((rowLow + rowHigh) / 2)
+      const row = rows[rowIndex] || {}
       if (position < Number(row.lineStart)) rowHigh = rowIndex - 1
       else if (position > Number(row.lineEnd)) rowLow = rowIndex + 1
       else return {region: region, row: row, rowIndex: rowIndex}
@@ -2077,18 +2101,18 @@ Item {
     var spans = Array.isArray(row.spans) ? row.spans : []
     if (spans.length === 0) return null
     var anchors = []
-    for (var spanIndex = 0; spanIndex < spans.length; spanIndex++) {
-      var bounds = tableCellVisibleBounds(spans[spanIndex])
+    for (let spanIndex = 0; spanIndex < spans.length; spanIndex++) {
+      const bounds = tableCellVisibleBounds(spans[spanIndex])
       if (bounds.end <= bounds.start) {
-        var emptyPosition = clampSourcePosition(spans[spanIndex].start)
-        var emptyRectangle = rawCursorRectangleForSource(emptyPosition)
+        const emptyPosition = clampSourcePosition(spans[spanIndex].start)
+        const emptyRectangle = rawCursorRectangleForSource(emptyPosition)
         if (emptyRectangle)
           anchors.push({source: emptyPosition, rectangle: emptyRectangle})
         continue
       }
       if (position >= bounds.start && position <= bounds.end) return null
-      var startRectangle = rawCursorRectangleForSource(bounds.start)
-      var endRectangle = rawCursorRectangleForSource(bounds.end)
+      const startRectangle = rawCursorRectangleForSource(bounds.start)
+      const endRectangle = rawCursorRectangleForSource(bounds.end)
       if (startRectangle)
         anchors.push({source: bounds.start, rectangle: startRectangle})
       if (endRectangle)
@@ -2120,7 +2144,7 @@ Item {
 
     var leftAnchor = anchors[0]
     var rightAnchor = anchors[anchors.length - 1]
-    for (var anchorIndex = 0; anchorIndex + 1 < anchors.length;
+    for (let anchorIndex = 0; anchorIndex + 1 < anchors.length;
          anchorIndex++) {
       if (position < Number(anchors[anchorIndex].source) ||
           position > Number(anchors[anchorIndex + 1].source)) continue
@@ -2167,20 +2191,20 @@ Item {
   function codeLanguageCursorRectangle(sourcePositionValue) {
     var position = clampSourcePosition(sourcePositionValue)
     var blocks = Array.isArray(codeBlocks) ? codeBlocks : []
-    for (var index = 0; index < blocks.length; index++) {
-      var block = blocks[index] || {}
-      var languageStart = clampSourcePosition(block.languageStart)
-      var languageEnd = clampSourcePosition(block.languageEnd)
+    for (let index = 0; index < blocks.length; index++) {
+      const block = blocks[index] || {}
+      const languageStart = clampSourcePosition(block.languageStart)
+      const languageEnd = clampSourcePosition(block.languageEnd)
       if (position < languageStart || position > languageEnd) continue
-      var projection = codeLanguageProjection(block.language)
-      var label = String(projection.label || "")
+      const projection = codeLanguageProjection(block.language)
+      const label = String(projection.label || "")
       if (!label) continue
-      var documentStart = Number(sourceToDocument[languageStart])
+      const documentStart = Number(sourceToDocument[languageStart])
       if (!isFinite(documentStart) || documentStart < 0) continue
-      var base = documentRectangle(documentStart)
+      const base = documentRectangle(documentStart)
       if (!base) continue
-      var sourceLength = Math.max(0, languageEnd - languageStart)
-      var labelOffset = sourceLength > 0
+      const sourceLength = Math.max(0, languageEnd - languageStart)
+      const labelOffset = sourceLength > 0
         ? Math.round((position - languageStart) * label.length / sourceLength)
         : 0
       codeLanguageMetrics.font.bold = !projection.placeholder
@@ -2210,7 +2234,8 @@ Item {
       var depth = quoteDepth + (type === "blockquote" ? 1 : 0)
       if (type === "blockquote") quoteModels.push({node: node, depth: depth})
       var children = Array.isArray(node.children) ? node.children : []
-      for (var index = 0; index < children.length; index++)
+      var index
+      for (index = 0; index < children.length; index++)
         collectQuotes(children[index], depth)
     }
     collectQuotes(syntaxTree, 0)
@@ -2219,21 +2244,21 @@ Item {
     var visibleSourceStart = 0
     var visibleSourceEnd = sourceText.length
     if (viewportRenderingEnabled && nativeDocument.length > 0) {
-      var viewportTop = Math.max(0,
+      const viewportTop = Math.max(0,
         Number(viewportY) - Number(viewportOverscan))
-      var viewportBottom = Math.max(viewportTop,
+      const viewportBottom = Math.max(viewportTop,
         Number(viewportY) + Number(viewportHeight) +
           Number(viewportOverscan))
-      var topDocumentPosition = nativeDocument.positionAt(
+      const topDocumentPosition = nativeDocument.positionAt(
         horizontalPadding, viewportTop)
-      var bottomDocumentPosition = nativeDocument.positionAt(
+      const bottomDocumentPosition = nativeDocument.positionAt(
         horizontalPadding, viewportBottom)
       visibleSourceStart = sourcePositionForDocument(
         Math.min(topDocumentPosition, bottomDocumentPosition))
       visibleSourceEnd = sourcePositionForDocument(
         Math.max(topDocumentPosition, bottomDocumentPosition))
       if (visibleSourceEnd < visibleSourceStart) {
-        var visibleSwap = visibleSourceStart
+        const visibleSwap = visibleSourceStart
         visibleSourceStart = visibleSourceEnd
         visibleSourceEnd = visibleSwap
       }
@@ -2244,8 +2269,9 @@ Item {
       var type = String(node.type || "")
       var depth = quoteDepth + (type === "blockquote" ? 1 : 0)
       var children = Array.isArray(node.children) ? node.children : []
+      var index
       if (children.length > 0) {
-        for (var index = 0; index < children.length; index++)
+        for (index = 0; index < children.length; index++)
           visibleLeaves(children[index], depth, result)
         return
       }
@@ -2261,32 +2287,32 @@ Item {
     var levelAdvance = railWidth + Math.max(8,
       Math.round(bodyPixelSize * 0.625))
     var nextRects = []
-    for (var quoteIndex = 0; quoteIndex < quoteModels.length; quoteIndex++) {
-      var quote = quoteModels[quoteIndex]
-      var quotePosition = quote.node.position || {}
-      var quoteStart = Number(quotePosition.start &&
+    for (let quoteIndex = 0; quoteIndex < quoteModels.length; quoteIndex++) {
+      const quote = quoteModels[quoteIndex]
+      const quotePosition = quote.node.position || {}
+      const quoteStart = Number(quotePosition.start &&
         quotePosition.start.offset) || 0
-      var quoteEnd = Number(quotePosition.end &&
+      const quoteEnd = Number(quotePosition.end &&
         quotePosition.end.offset) || quoteStart
       if (viewportRenderingEnabled &&
           (quoteEnd < visibleSourceStart || quoteStart > visibleSourceEnd))
         continue
-      var leaves = []
+      const leaves = []
       visibleLeaves(quote.node, quote.depth - 1, leaves)
       if (leaves.length === 0) continue
-      var first = leaves[0]
-      var last = leaves[leaves.length - 1]
+      const first = leaves[0]
+      const last = leaves[leaves.length - 1]
       // Quote endpoints are visible leaf text, so raw document geometry is
       // sufficient and avoids the table-region scan used for editable table
       // delimiters. This keeps notes with hundreds of quotes linear.
-      var firstRect = rawCursorRectangleForSource(first.start)
-      var lastPosition = last.end > last.start ? last.end - 1 : last.start
-      var lastRect = rawCursorRectangleForSource(lastPosition)
+      const firstRect = rawCursorRectangleForSource(first.start)
+      const lastPosition = last.end > last.start ? last.end - 1 : last.start
+      const lastRect = rawCursorRectangleForSource(lastPosition)
       if (!firstRect || !lastRect) continue
-      var inheritedLevels = Math.max(1,
+      const inheritedLevels = Math.max(1,
         Number(first.depth) - Number(quote.depth) + 1)
-      var top = Number(firstRect.y)
-      var bottom = Number(lastRect.y) + Math.max(1,
+      const top = Number(firstRect.y)
+      const bottom = Number(lastRect.y) + Math.max(1,
         Number(lastRect.height) || bodyCaretHeight || bodyPixelSize)
       nextRects.push({
         x: Math.max(0, Number(firstRect.x) -
@@ -2309,38 +2335,38 @@ Item {
     var row = context.row || {}
     var spans = Array.isArray(row.spans) ? row.spans : []
     var bounds = []
-    for (var spanIndex = 0; spanIndex < spans.length; spanIndex++) {
-      var visible = tableCellVisibleBounds(spans[spanIndex])
+    for (let spanIndex = 0; spanIndex < spans.length; spanIndex++) {
+      const visible = tableCellVisibleBounds(spans[spanIndex])
       if (visible.end > visible.start) bounds.push(visible)
     }
     if (bounds.length === 0) return -1
     var hiddenRanges = []
-    for (var boundsIndex = 0; boundsIndex + 1 < bounds.length;
+    for (let boundsIndex = 0; boundsIndex + 1 < bounds.length;
          boundsIndex++) {
       hiddenRanges.push({start: Number(bounds[boundsIndex].end),
         end: Number(bounds[boundsIndex + 1].start)})
     }
 
-    for (var rangeIndex = 0; rangeIndex < hiddenRanges.length;
+    for (let rangeIndex = 0; rangeIndex < hiddenRanges.length;
          rangeIndex++) {
-      var range = hiddenRanges[rangeIndex]
+      const range = hiddenRanges[rangeIndex]
       if (range.end <= range.start) continue
-      var leftRectangle = cursorRectangleForSource(range.start)
-      var rightRectangle = cursorRectangleForSource(range.end)
+      const leftRectangle = cursorRectangleForSource(range.start)
+      const rightRectangle = cursorRectangleForSource(range.end)
       if (!leftRectangle || !rightRectangle) continue
-      var top = Math.min(Number(leftRectangle.y),
+      const top = Math.min(Number(leftRectangle.y),
         Number(rightRectangle.y))
-      var bottom = Math.max(Number(leftRectangle.y) +
+      const bottom = Math.max(Number(leftRectangle.y) +
           Number(leftRectangle.height), Number(rightRectangle.y) +
           Number(rightRectangle.height))
       if (pointY < top || pointY > bottom) continue
-      var leftX = Number(leftRectangle.x)
-      var rightX = Number(rightRectangle.x)
-      var minimumX = Math.min(leftX, rightX)
-      var maximumX = Math.max(leftX, rightX)
+      const leftX = Number(leftRectangle.x)
+      const rightX = Number(rightRectangle.x)
+      const minimumX = Math.min(leftX, rightX)
+      const maximumX = Math.max(leftX, rightX)
       if (pointX < minimumX || pointX > maximumX) continue
       if (Math.abs(rightX - leftX) < 0.5) return range.start
-      var ratio = Math.max(0, Math.min(1,
+      const ratio = Math.max(0, Math.min(1,
         (pointX - leftX) / (rightX - leftX)))
       return clampSourcePosition(Math.round(range.start +
         ratio * (range.end - range.start)))
@@ -2378,8 +2404,8 @@ Item {
         pointY > Number(base.y) + Number(base.height))
       return nativeSourcePosition
     var previousX = Number(base.x)
-    for (var position = whitespaceStart; position < line.end; position++) {
-      var nextX = Number(base.x) + whitespaceAdvance(
+    for (let position = whitespaceStart; position < line.end; position++) {
+      const nextX = Number(base.x) + whitespaceAdvance(
         whitespaceStart, position + 1)
       if (pointX < (previousX + nextX) / 2) return position
       previousX = nextX
@@ -2396,7 +2422,7 @@ Item {
       ? source.lastIndexOf("\n", nativePosition - 1) + 1 : 0
     var candidates = [currentStart]
     if (currentStart > 0) {
-      var previousEnd = currentStart - 1
+      const previousEnd = currentStart - 1
       candidates.push(previousEnd > 0
         ? source.lastIndexOf("\n", previousEnd - 1) + 1 : 0)
     }
@@ -2405,16 +2431,16 @@ Item {
       candidates.push(currentEnd + 1)
 
     var pointY = Number(pointYValue) || 0
-    for (var index = 0; index < candidates.length; index++) {
-      var candidateStart = Math.max(0, Math.min(source.length,
+    for (let index = 0; index < candidates.length; index++) {
+      const candidateStart = Math.max(0, Math.min(source.length,
         Number(candidates[index]) || 0))
-      var candidateEnd = source.indexOf("\n", candidateStart)
+      let candidateEnd = source.indexOf("\n", candidateStart)
       if (candidateEnd < 0) candidateEnd = source.length
-      var candidateText = source.slice(candidateStart, candidateEnd)
+      const candidateText = source.slice(candidateStart, candidateEnd)
       // Whitespace-bearing rows retain their normal column-aware hit path,
       // including whitespace-only lines inside fenced code.
       if (candidateText !== "" && candidateText !== "\r") continue
-      var rectangle = rawCursorRectangleForSource(candidateStart)
+      const rectangle = rawCursorRectangleForSource(candidateStart)
       if (!rectangle || pointY < Number(rectangle.y) ||
           pointY > Number(rectangle.y) + Number(rectangle.height)) continue
       return candidateStart
@@ -2455,11 +2481,11 @@ Item {
       Number(startValue) || 0, Number(endValue) || 0))
     if (sourceEnd <= sourceStart) return []
     var rectangles = []
-    for (var position = sourceStart; position < sourceEnd; position++) {
-      var rectangle = cursorRectangleForSource(position)
-      var nextRectangle = cursorRectangleForSource(position + 1)
-      var sourceCharacter = sourceText.charAt(position)
-      var minimumWidth = sourceCharacter === "\n" || sourceCharacter === "\r"
+    for (let position = sourceStart; position < sourceEnd; position++) {
+      const rectangle = cursorRectangleForSource(position)
+      const nextRectangle = cursorRectangleForSource(position + 1)
+      const sourceCharacter = sourceText.charAt(position)
+      const minimumWidth = sourceCharacter === "\n" || sourceCharacter === "\r"
         ? cursorWidth(" ", fontFamily) : 0
       appendRangeRectangle(rectangles, rectangle, nextRectangle, minimumWidth)
     }
@@ -2515,8 +2541,15 @@ Item {
     }
     if (nativeSelectAllActive) nativeDocument.deselect()
     nativeSelectAllActive = false
+    if (start === end) {
+      // With only a caret, no selection needs clipping. Looking up the
+      // viewport here eagerly rebuilt the reverse map on every edit.
+      selectionGeometrySourceStart = start
+      selectionGeometrySourceEnd = end
+      return []
+    }
     if (viewportRenderingEnabled) {
-      var visible = viewportSourceRange()
+      const visible = viewportSourceRange()
       start = Math.max(start, Number(visible.start) || 0)
       end = Math.min(end, Number(visible.end) || 0)
     }
@@ -2536,8 +2569,8 @@ Item {
     if (!current || Number(direction) === 0) return -1
     var step = Math.max(bodyPixelSize,
       Number(current.height) || bodyPixelSize)
-    for (var attempt = 1; attempt <= 4; attempt++) {
-      var candidate = sourcePositionForPoint(
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      const candidate = sourcePositionForPoint(
         Number(preferredX) || Number(current.x),
         Number(current.y) + Number(direction) * step * attempt +
           Number(current.height) / 2)
@@ -2550,8 +2583,8 @@ Item {
     var children = syntaxTree && Array.isArray(syntaxTree.children)
       ? syntaxTree.children : []
     var position = clampSourcePosition(sourcePosition)
-    for (var index = 0; index < children.length; index++) {
-      var node = children[index]
+    for (let index = 0; index < children.length; index++) {
+      const node = children[index]
       if (!node.position || !node.position.start || !node.position.end) continue
       if (position >= Number(node.position.start.offset) &&
           position <= Number(node.position.end.offset)) return node
@@ -2572,19 +2605,19 @@ Item {
       ? syntaxTree.children : []
     var target = Number(sourceStartValue)
     if (!isFinite(target) || target < 0) return -1
-    for (var index = 0; index < children.length; index++) {
-      var node = children[index] || {}
-      var position = node.position || {}
-      var start = position.start || {}
+    for (let index = 0; index < children.length; index++) {
+      const node = children[index] || {}
+      const position = node.position || {}
+      const start = position.start || {}
       if (Number(start.offset) !== target) continue
-      for (var previousIndex = index - 1; previousIndex >= 0;
+      for (let previousIndex = index - 1; previousIndex >= 0;
            previousIndex--) {
-        var previous = children[previousIndex] || {}
-        var previousPosition = previous.position || {}
-        var previousEnd = previousPosition.end || {}
-        var endOffset = Number(previousEnd.offset)
+        const previous = children[previousIndex] || {}
+        const previousPosition = previous.position || {}
+        const previousEnd = previousPosition.end || {}
+        const endOffset = Number(previousEnd.offset)
         if (!isFinite(endOffset)) continue
-        var rectangle = cursorRectangleForSource(Math.max(0, endOffset - 1))
+        const rectangle = cursorRectangleForSource(Math.max(0, endOffset - 1))
         if (rectangle) return Number(rectangle.y) + Number(rectangle.height)
       }
       return verticalPadding
@@ -2596,13 +2629,13 @@ Item {
     var result = []
     var children = syntaxTree && Array.isArray(syntaxTree.children)
       ? syntaxTree.children : []
-    for (var index = 0; index < children.length; index++) {
-      var node = children[index]
+    for (let index = 0; index < children.length; index++) {
+      const node = children[index]
       if (!node.position || !node.position.start || !node.position.end) continue
-      var start = Number(node.position.start.offset)
-      var end = Number(node.position.end.offset)
-      var first = cursorRectangleForSource(start)
-      var last = cursorRectangleForSource(end > start ? end - 1 : end)
+      const start = Number(node.position.start.offset)
+      const end = Number(node.position.end.offset)
+      const first = cursorRectangleForSource(start)
+      const last = cursorRectangleForSource(end > start ? end - 1 : end)
       result.push({type: String(node.type || ""), sourceStart: start,
         sourceEnd: end, y: first ? Number(first.y) : -1,
         height: first && last
@@ -2783,6 +2816,7 @@ Item {
   Repeater {
     model: root.selectionRects
     delegate: Rectangle {
+      required property var modelData
       z: 0
       x: Number(modelData.x) || 0
       y: Number(modelData.y) || 0
@@ -2795,6 +2829,7 @@ Item {
   Repeater {
     model: root.quoteRailRects
     delegate: Rectangle {
+      required property var modelData
       z: 0
       x: Number(modelData.x) || 0
       y: Number(modelData.y) || 0
@@ -2808,6 +2843,8 @@ Item {
   Repeater {
     model: root.taskCheckboxRects
     delegate: Rectangle {
+      id: taskCheckbox
+      required property var modelData
       z: 2
       x: Number(modelData.x) || 0
       y: Number(modelData.y) || 0
@@ -2822,7 +2859,7 @@ Item {
 
       Text {
         anchors.centerIn: parent
-        visible: Boolean(modelData.checked)
+        visible: Boolean(taskCheckbox.modelData.checked)
         text: "✓"
         color: Qt.rgba(1, 1, 1, 0.96)
         font.family: root.fontFamily
@@ -2880,7 +2917,9 @@ Item {
   Repeater {
     id: imageDelegates
     model: imageDelegateRows
-    delegate: Item {
+    delegate: ImageDelegate {}
+
+    component ImageDelegate: Item {
       id: renderedImage
       required property int index
       required property string imageKind
@@ -2907,13 +2946,13 @@ Item {
         ? (remotePreferenceEnabled && admittedRemoteUrl === resolvedSource
           ? resolvedSource : "")
         : (cachedState ? "" : resolvedSource)
-      readonly property int status: imageRequest.item
-        ? imageRequest.item.status : Image.Null
-      readonly property size sourceSize: imageRequest.item
-        ? imageRequest.item.sourceSize : Qt.size(0, 0)
+      // Native, bounded remote, and test requests implement the same image API.
+      readonly property var request: imageRequest.item
+      readonly property int status: request ? request.status : Image.Null
+      readonly property size sourceSize: request ? request.sourceSize : Qt.size(0, 0)
       readonly property string failureKind: remote && status === Image.Error &&
-        imageRequest.item && imageRequest.item.failureKind !== undefined
-        ? (imageRequest.item.failureKind || "unavailable") : ""
+        request && request.failureKind !== undefined
+        ? (request.failureKind || "unavailable") : ""
       readonly property bool recoveryEnabled: remoteMayStart && failureKind !== "" &&
         /^https?:\/\//i.test(resolvedSource)
       visible: remote && remotePreferenceEnabled && intersectsViewport &&
@@ -2930,7 +2969,7 @@ Item {
         if (!root || !renderedImage || (remote && !requestSource)) return
         if (status === Image.Ready) {
           if (sourceSize.width <= 0 || sourceSize.height <= 0) return
-          var sizes = Object.assign({}, root.imageSizeCache)
+          const sizes = Object.assign({}, root.imageSizeCache)
           sizes[resolvedSource] = {width: sourceSize.width, height: sourceSize.height}
           root.imageSizeCache = sizes
         }
@@ -2941,7 +2980,7 @@ Item {
 
       function retryRemote() {
         if (!recoveryEnabled || failureKind !== "timeout" ||
-            !imageRequest.item.retry()) return false
+            !request.retry()) return false
         root.setImageLoadState(index, ownerRequestId, ownerUrl, "loading")
         return true
       }
@@ -3131,6 +3170,7 @@ Item {
       ]
 
       delegate: Rectangle {
+        id: resizeHandle
         required property var modelData
         objectName: "imageHandle_" + modelData.name
         width: root.imageHandleSize
@@ -3147,13 +3187,13 @@ Item {
           anchors.fill: parent
           anchors.margins: -Math.max(2, root.imageHandleSize * 0.35)
           acceptedButtons: Qt.LeftButton
-          cursorShape: modelData.name === "topLeft" ||
-              modelData.name === "bottomRight"
+          cursorShape: resizeHandle.modelData.name === "topLeft" ||
+              resizeHandle.modelData.name === "bottomRight"
             ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
 
           onPressed: function(mouse) {
             var point = resizeHandleArea.mapToItem(root, mouse.x, mouse.y)
-            root.beginImageResize(modelData.name, point.x, point.y)
+            root.beginImageResize(resizeHandle.modelData.name, point.x, point.y)
             mouse.accepted = true
           }
           onPositionChanged: function(mouse) {
@@ -3190,7 +3230,7 @@ Item {
       root.pendingLinkActivationTarget = ""
       root.pendingLinkPressMoved = false
       if (mouse.modifiers & Qt.ControlModifier) {
-        var pressedTarget = root.linkTargetForPoint(mouse.x, mouse.y)
+        const pressedTarget = root.linkTargetForPoint(mouse.x, mouse.y)
         if (pressedTarget) {
           root.pendingLinkActivationTarget = pressedTarget
           root.pendingLinkPressX = mouse.x
@@ -3203,7 +3243,7 @@ Item {
       var imageIndex = root.imageIndexAtPoint(mouse.x, mouse.y)
       if (imageIndex >= 0 && root.imageLoadStateAt(imageIndex) === "ready") {
         root.selectedImageIndex = imageIndex
-        var image = imageIndex < root.images.length
+        const image = imageIndex < root.images.length
           ? root.images[imageIndex] : null
         if (image) root.sourcePositionRequested(Number(image.sourceStart) || 0)
         root.mouseSelectionAnchor = -1
@@ -3233,7 +3273,7 @@ Item {
       else {
         root.sourcePositionRequested(position)
         if (root.registerRenderedMousePress(position) >= 3) {
-          var line = root.sourceLineSelectionRange(position)
+          const line = root.sourceLineSelectionRange(position)
           root.sourceSelectionRequested(line.start, line.end)
         }
       }
@@ -3242,8 +3282,8 @@ Item {
 
     onPositionChanged: function(mouse) {
       if (root.pendingLinkActivationTarget) {
-        var deltaX = Number(mouse.x) - root.pendingLinkPressX
-        var deltaY = Number(mouse.y) - root.pendingLinkPressY
+        const deltaX = Number(mouse.x) - root.pendingLinkPressX
+        const deltaY = Number(mouse.y) - root.pendingLinkPressY
         if (Math.sqrt(deltaX * deltaX + deltaY * deltaY) >
             root.linkActivationDragThreshold)
           root.pendingLinkPressMoved = true
@@ -3325,12 +3365,22 @@ Item {
       root.parseCompletionCount++
       if (String(message.key || "") !== String(root.parseRequestId)) {
         root.parsePending = true
-        if (root.immediateParseRequested) {
+        const elapsed = Number(message.elapsedMs) || 0
+        const idle = Math.max(0, Date.now() - root.lastLayoutRequestAt)
+        if (root.interactiveEditsEnabled && !root.immediateParseRequested &&
+            root.layoutMatchesCurrentInput() && elapsed > staleRetryQuietTimer.interval &&
+            idle < staleRetryQuietTimer.interval) {
+          parseDelayTimer.stop()
+          staleRetryQuietTimer.restart()
+          staleRetryDeadline.interval = Math.min(1000, elapsed)
+          staleRetryDeadline.restart()
+        } else if (root.immediateParseRequested || !root.interactiveEditsEnabled ||
+            !parseDelayTimer.running) {
+          // When the timer already expired during the old parse, the newest
+          // source can go out immediately. A running timer keeps its deadline.
           parseDelayTimer.stop()
           root.dispatchParse()
         }
-        else if (root.interactiveEditsEnabled) root.scheduleDeferredParse()
-        else root.dispatchParse()
         return
       }
       // A debounce timer can fire while this same revision is in flight and
@@ -3360,10 +3410,10 @@ Item {
       root.images = parsedImages
       root.reconcileImageDelegates(parsedImages)
       var nextImageLoadStates = new Array(parsedImages.length)
-      for (var imageIndex = 0; imageIndex < parsedImages.length; imageIndex++) {
-        var parsedImage = parsedImages[imageIndex] || {}
-        var approvedImageSource = root.imageSourceUrl(parsedImage)
-        var delegate = imageDelegates.itemAt(imageIndex)
+      for (let imageIndex = 0; imageIndex < parsedImages.length; imageIndex++) {
+        const parsedImage = parsedImages[imageIndex] || {}
+        const approvedImageSource = root.imageSourceUrl(parsedImage)
+        const delegate = imageDelegates.itemAt(imageIndex) as ImageDelegate
         nextImageLoadStates[imageIndex] = !approvedImageSource ? "error"
           : parsedImage.kind !== "remote"
             ? root.cachedImageLoadState(approvedImageSource) || "loading"
@@ -3372,7 +3422,7 @@ Item {
       }
       root.imageLoadStates = nextImageLoadStates
       if (!root.imageResizeActive && root.previewImageIndex >= 0) {
-        var previewModel = root.previewImageIndex < root.images.length
+        const previewModel = root.previewImageIndex < root.images.length
           ? root.images[root.previewImageIndex] : null
         if (!previewModel || Number(previewModel.width) ===
             Number(root.previewImageWidth)) {
@@ -3398,9 +3448,22 @@ Item {
     onTriggered: root.dispatchParse()
   }
 
+  // The last parse was already out of date when it returned. While edits are
+  // painted synchronously, give the next one a brief chance to include the
+  // whole burst. The second timer bounds the wait under continuous input.
+  Timer {
+    id: staleRetryQuietTimer
+    interval: Math.max(80, root.parseIdleDelayMs * 2)
+    onTriggered: root.dispatchParse()
+  }
+
+  Timer {
+    id: staleRetryDeadline
+    onTriggered: root.dispatchParse()
+  }
+
   Timer {
     id: styledReconcileTimer
-    interval: Math.max(60, root.parseIdleDelayMs)
     repeat: false
     onTriggered: root.reconcileProjectedDocument()
   }
@@ -3477,7 +3540,7 @@ Item {
       root.codeHighlightPendingCount = Math.max(0,
         root.codeHighlightPendingCount - 1)
       if (root.codeHighlightPendingCount === 0) {
-        var projectedCurrent = root.layoutReady &&
+        const projectedCurrent = root.layoutReady &&
           root.documentSourceText === String(root.sourceText || "") &&
           root.layoutSourceText === String(root.sourceText || "")
         if (projectedCurrent)
@@ -3525,7 +3588,7 @@ Item {
 
   onRemoteImagePreferenceEnabledChanged: {
     var states = imageLoadStates.slice()
-    for (var index = 0; index < images.length; index++) {
+    for (let index = 0; index < images.length; index++) {
       if (images[index].kind === "remote" && imageSourceUrl(images[index]))
         states[index] = "deferred"
     }

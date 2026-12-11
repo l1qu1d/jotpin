@@ -29,7 +29,7 @@ small interface:
 | `pluginId` | Stable identifier used when asking the host to hide JotPin. |
 | `barPosition` | `top`, `right`, `bottom`, or `left`. |
 | `liveBarSize` | Visible bar thickness in logical pixels, or `0`. |
-| `screensaverActive` | Whether secure or idle UI should prevent focus. |
+| `screensaverActive` | Whether the host asks JotPin to yield focus. On Omarchy this follows the public `shell.sessionLocked` flag when available. |
 | `hidePanel()` | Requests that the host remove JotPin from its open-panel state. |
 
 This contract is deliberately about lifecycle and work-area state. Editor
