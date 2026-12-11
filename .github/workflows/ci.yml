@@ -64,10 +64,17 @@ jobs:
     env:
       OMARCHY_PATH: /usr/share/omarchy
       OMARCHY_CI_COMMIT: 9cf54d3968224fa84cb3e8e8c326b62a0f6f4a6c # v4.6.1
+      OMARCHY_QUICKSHELL_PACKAGE: quickshell-0.3.2.r7.g2b4501a-15-x86_64.pkg.tar.zst
+      OMARCHY_QUICKSHELL_SHA256: 4230a700b2cf968a62f3082443b8164d2c23bde8827644740a1016e54dc2f844
     steps:
       - name: Install isolated test dependencies
         run: |
-          pacman -Syu --noconfirm --needed git nodejs jq ripgrep lua perl md4c quickshell qt6-tools ttf-dejavu ttf-jetbrains-mono-nerd noto-fonts fontconfig procps-ng which diffutils
+          pacman -Syu --noconfirm --needed git nodejs jq ripgrep lua perl md4c qt6-tools ttf-dejavu ttf-jetbrains-mono-nerd noto-fonts fontconfig procps-ng which diffutils
+          # Omarchy ships Hyprland QML type information with its Quickshell build.
+          cd /tmp
+          curl --fail --silent --show-error --location --remote-name "https://pkgs.omarchy.org/stable/x86_64/$OMARCHY_QUICKSHELL_PACKAGE"
+          printf '%s  %s\n' "$OMARCHY_QUICKSHELL_SHA256" "$OMARCHY_QUICKSHELL_PACKAGE" | sha256sum --check -
+          pacman -U --noconfirm "$OMARCHY_QUICKSHELL_PACKAGE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

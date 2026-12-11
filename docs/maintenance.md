@@ -15,8 +15,9 @@ no persisted checkout credentials. It never runs the desktop-interactive suite.
   and checks the results against the repository.
 - **Full headless suite** runs the existing production runner in an isolated
   Arch container as an unprivileged user so file-permission regressions are
-  exercised correctly. Omarchy's source revision is pinned in the workflow; its
-  install scripts and desktop shell are never started. Arch packages follow
+  exercised correctly. The workflow pins Omarchy's source revision and the
+  SHA-256 of its Quickshell package, which supplies the Hyprland QML type
+  information used by the linter. Other Arch packages follow
   the current repository, so this also detects dependency compatibility drift.
 
 The headless runner also checks the local package against the current
