@@ -124,6 +124,8 @@ from the Apps list.
 - Right-click a tab to rename it, close it, or choose `Delete note…`. Use
   `File → Delete note…` for the active note. Check the full path and confirm
   to move the file to Trash. If Trash is unavailable, the note stays open.
+  JotPin keeps unread recovery edits. Restore the note to its original path
+  and reopen it to review those edits.
 - Restore the active note, open tabs, newly created notes, presentation, and
   settings after the panel or shell restarts.
 - Autosave after 1.5 seconds of inactivity, save immediately with `Ctrl+S`,

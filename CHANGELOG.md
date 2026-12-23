@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-23
+
+- Preserve unread crash-recovery edits when moving a note to Trash.
+  Restore the note to its original path and reopen it to review those edits.
+
 ## [1.1.0] - 2026-12-23
 
 - Drag tabs with a live preview as neighbors slide aside. JotPin restores

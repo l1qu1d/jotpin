@@ -89,6 +89,11 @@ trash="$TEST_TMP_DIR/data/Trash/files"
    -f "$trash/x.md" && "$(<"$trash/x.md")" == "other note" &&
    -f "$trash/welcome.md" && "$(<"$trash/welcome.md")" == "latest unsaved text" ]] ||
   fail "unexpected note or Trash contents after delete"
+snapshot="$(sed -n 's/.*INACTIVE_RECOVERY_PATH: //p' "$OUTPUT_PATH")"
+[[ "$snapshot" == "$TEST_TMP_DIR/home/.local/state/jotpin/recovery/"* && -f "$snapshot" ]] &&
+  jq -e --arg path "$notes/x.md" '.version == 1 and .notePath == $path and
+    .source == "unread crash edits"' "$snapshot" >/dev/null ||
+  fail "moving the inactive note to Trash lost its unread recovery snapshot"
 jq -e '.openFiles == [.notePath] and .generatedUntitledPaths == [.notePath]
   and .recentFiles == [.notePath]' "$TEST_TMP_DIR/home/.local/state/jotpin/settings.json" >/dev/null ||
   fail "deleted tabs persisted in saved session"
