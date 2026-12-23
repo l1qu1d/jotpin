@@ -1713,7 +1713,7 @@ assert_contains "$ROOT_DIR/JotPin.qml" \
   'function switchToFile(path)' \
   'file tabs switch the active Markdown file'
 assert_contains "$ROOT_DIR/JotPin.qml" \
-  'onDoubleClicked: root.beginRenameFile(fileTab.notePath)' \
+  'root.beginRenameFile(fileTab.notePath)' \
   'double-clicking a file tab starts inline rename'
 assert_contains "$ROOT_DIR/JotPin.qml" \
   'function commitRenameFile(value)' \
@@ -1728,8 +1728,8 @@ assert_contains "$ROOT_DIR/JotPin.qml" \
   'verticalPadding: 0' \
   'inline rename text fits the compact tab height'
 assert_contains "$ROOT_DIR/JotPin.qml" \
-  'width: tabName.width + Style.space(2) + closeTabButton.width' \
-  'file tabs reserve the close control after the filename'
+  'anchors.right: closeTabButton.left' \
+  'the tab name stops at the integrated close control'
 assert_contains "$ROOT_DIR/JotPin.qml" \
   'id: tabName' \
   'file tab names have an isolated layout container'
@@ -1739,7 +1739,7 @@ assert_order "$ROOT_DIR/JotPin.qml" \
   'file tab close controls remain after the tab name container'
 assert_absent "$ROOT_DIR/JotPin.qml" \
   'anchors.fill: tabButton' \
-  'rename hit testing no longer distorts the tab Row layout'
+  'rename hit testing stays inside the label area'
 assert_contains "$ROOT_DIR/JotPin.qml" \
   'function closeFile(path)' \
   'file tabs expose close behavior'
@@ -1750,13 +1750,13 @@ assert_contains "$ROOT_DIR/JotPin.qml" \
   'fontSize: Style.font.heading' \
   'file tab close controls keep the original glyph sizing'
 assert_contains "$ROOT_DIR/JotPin.qml" \
-  'width: Style.space(24)' \
+  'readonly property int closeWidth: Style.space(20)' \
   'file tab close controls use a compact button width'
 assert_contains "$ROOT_DIR/JotPin.qml" \
   'height: fileMenuButton.implicitHeight' \
   'app close control matches the header button height'
 assert_contains "$ROOT_DIR/JotPin.qml" \
-  'onClicked: root.closeFile(fileTab.notePath)' \
+  'root.closeFile(fileTab.notePath)' \
   'tab close controls remove the selected file'
 assert_absent "$ROOT_DIR/JotPin.qml" \
   'enabled: root.openFiles.length > 1' \

@@ -467,9 +467,9 @@ session_settings_path="$TEST_HOME/.local/state/jotpin/settings.json"
 [[ "$(jq -r '.notePath' "$session_settings_path")" == "$session_path" ]] || \
   fail "persisted settings did not keep the generated file active"
 jq -e --arg session_path "$session_path" \
-  '.openFiles | index($session_path) != null' \
+  '.openFiles[0] == $session_path and .fileTabRowBreaks == [1]' \
   "$session_settings_path" >/dev/null || \
-  fail "persisted settings did not keep the generated file tab"
+  fail "persisted settings did not keep the reordered tab first"
 jq -e --arg session_path "$session_path" \
   '.generatedUntitledPaths | index($session_path) != null' \
   "$session_settings_path" >/dev/null || \
@@ -484,6 +484,9 @@ jq --arg blocked_path "$TEST_POLICY_NON_MD_PATH" \
 mv -- "$session_settings_path.tmp" "$session_settings_path"
 printf '%s\n' 'PASS: session state persisted the generated active file and tab'
 run_stage session-restore "$session_path"
+jq -e '.fileTabRowsMerged == true and .fileTabRowBreaks == []' "$session_settings_path" >/dev/null || \
+  fail "the explicit single row was not saved"
+run_stage session-merged-restore "$session_path"
 run_stage open
 [[ "$(<"$TEST_OPEN_NOTE")" == "base" ]] || \
   fail "Open stage changed the existing target file"
@@ -566,8 +569,8 @@ jq '.version = 6 | .shortcuts.maximize = "F11" | .spellcheck.enabled = false' \
   "$session_settings_path" >"$session_settings_path.tmp"
 mv -- "$session_settings_path.tmp" "$session_settings_path"
 run_stage shortcut-migrate
-[[ "$(jq -r '.version' "$session_settings_path")" == "11" ]] || \
-  fail "settings migration did not persist schema version 11"
+[[ "$(jq -r '.version' "$session_settings_path")" == "12" ]] || \
+  fail "settings migration did not persist schema version 12"
 [[ "$(jq -r '.shortcuts.maximize' "$session_settings_path")" == "Ctrl+F" ]] || \
   fail "shortcut migration did not persist Ctrl+F for Expand/Restore"
 [[ "$(jq -r '.spellcheck.enabled' "$session_settings_path")" == "true" ]] || \

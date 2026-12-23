@@ -251,8 +251,8 @@ Item {
     stateDirectory + "/settings.json"
   readonly property string editorStatesPath:
     stateDirectory + "/editor-states.json"
-  // Version 11 distinguishes an explicit remote-image choice from the old default.
-  readonly property int presentationSettingsVersion: 11
+  // Version 12 remembers where manually arranged tab rows start.
+  readonly property int presentationSettingsVersion: 12
   readonly property string recoveryDirectory:
     stateDirectory + "/recovery"
   property string notePath: defaultNotePath
@@ -270,6 +270,8 @@ Item {
   readonly property int editorPixelSize:
     Math.max(1, Math.round(Style.font.body * editorTextScale / 100))
   property int fileTabRows: 2
+  property var fileTabRowBreaks: []
+  property bool fileTabRowsMerged: false
   readonly property int minimumFileTabRows: 1
   readonly property int maximumFileTabRows: 5
   property bool shortcutHelpOpen: false
@@ -567,6 +569,10 @@ Item {
   function setFileTabRows(value) {
     var rows = root.normalizedFileTabRows(value)
     if (!root.presentationSettingsLoaded) root.pendingFileTabRows = rows
+    if (root.fileTabRows !== rows) {
+      root.fileTabRowBreaks = []
+      root.fileTabRowsMerged = false
+    }
     root.fileTabRows = rows
   }
 
@@ -1851,6 +1857,8 @@ Item {
     var storedNotesDirectory = ""
     var storedSidePlacement = ""
     var storedFileTabRows = 0
+    var storedRowBreaks = []
+    var storedRowsMerged = false
     var storedEditorTextScale = 100
     var storedSettingsVersion = 0
     var storedSettingsParsed = false
@@ -1877,6 +1885,10 @@ Item {
         storedSidePlacement = root.normalizedSidePlacement(
           parsed.sidePlacement !== undefined ? parsed.sidePlacement :
             parsed.side)
+        if (storedSettingsVersion >= 12 && Array.isArray(parsed.fileTabRowBreaks)) {
+          storedRowBreaks = parsed.fileTabRowBreaks
+          storedRowsMerged = parsed.fileTabRowsMerged === true
+        }
         if (parsed.fileTabRows !== undefined)
           storedFileTabRows = root.normalizedFileTabRows(parsed.fileTabRows)
         if (typeof parsed.editorTextScale === "number" && isFinite(parsed.editorTextScale))
@@ -1944,6 +1956,12 @@ Item {
       root.recentFiles,
       root.recentFilesClearedBeforeSettingsLoaded ? [] : storedRecentFiles)
     root.restoreFileSession(storedOpenFiles, storedNotePath)
+    if (!hadPendingFileTabRows && storedRowBreaks.length < root.fileTabRows &&
+        storedRowBreaks.every((start, i) => Number.isInteger(start) &&
+          start > (i ? storedRowBreaks[i - 1] : 0) && start < root.openFiles.length)) {
+      root.fileTabRowBreaks = storedRowBreaks
+      root.fileTabRowsMerged = storedRowsMerged && !storedRowBreaks.length && root.openFiles.length > 1
+    }
     var restoredPaths = root.persistedOpenFilePaths()
     var restoredGenerated = []
     for (let generatedIndex = 0;
@@ -2022,6 +2040,8 @@ Item {
       mode: root.presentationMode,
       sidePlacement: root.sidePlacement,
       fileTabRows: root.fileTabRows,
+      fileTabRowBreaks: root.fileTabRowBreaks,
+      fileTabRowsMerged: root.fileTabRowsMerged,
       editorTextScale: root.editorTextScale,
       notesDirectory: root.defaultNotesDirectory,
       notePath: root.notePath,
@@ -3544,7 +3564,8 @@ Item {
     Qt.callLater(function() {
       if (!root.opened || root.loadingFromFile ||
           root.notePath !== loadedPath || root.pendingSwitchPath !== "" ||
-          root.pendingSwitchContinuationQueued || root.screensaverActive)
+          root.pendingSwitchContinuationQueued || root.screensaverActive ||
+          root.renamingPath !== "" || deleteNotePopup.visible || tabMenu.visible)
         return
       editor.forceActiveFocus()
       root.syncLiveCursor()
@@ -3587,6 +3608,28 @@ Item {
       return
     }
     root.performSwitchToFile(nextPath)
+  }
+
+  function applyFileTabRows(rows, mergedRows = false) {
+    // Flatten in visual order so keyboard navigation agrees with the drop.
+    var files = []
+    var breaks = []
+    for (const row of rows) {
+      if (!row.length) continue
+      if (files.length) breaks.push(files.length)
+      for (const index of row) {
+        const file = root.openFiles[index]
+        if (!file || files.indexOf(file) >= 0) return
+        files.push(file)
+      }
+    }
+    if (files.length !== root.openFiles.length || breaks.length >= root.fileTabRows) return
+    // Only an explicit merge should keep an overflowing strip on one row.
+    // Reordering tabs in a naturally single row still allows future wrapping.
+    root.fileTabRowsMerged = !breaks.length && (mergedRows || root.fileTabRowsMerged)
+    root.fileTabRowBreaks = breaks
+    root.openFiles = files
+    root.schedulePersistedSettingsSave()
   }
 
   function activeFileIndex() {
@@ -3645,6 +3688,11 @@ Item {
 
     var remaining = root.openFiles.slice()
     remaining.splice(closingIndex, 1)
+    if (remaining.length === 1) root.fileTabRowsMerged = false
+    root.fileTabRowBreaks = root.fileTabRowBreaks
+      .map(start => start > closingIndex ? start - 1 : start)
+      .filter((start, i, starts) => start > 0 && start < remaining.length &&
+        (i === 0 || start !== starts[i - 1]))
     root.openFiles = remaining
     root.forgetGeneratedUntitledPath(closingPath)
 
@@ -3654,6 +3702,36 @@ Item {
     }
     root.removeFileEditorState(closingPath)
     root.schedulePersistedSettingsSave()
+  }
+
+  function requestDeleteNote(path) {
+    root.closeFileMenu()
+    tabMenu.close()
+    if (deleteNotePopup.visible || deleteNotePopup.busy ||
+        !root.openFiles.some(file => file.path === path)) return
+    deleteNotePopup.targetPath = path
+    deleteNotePopup.open()
+    if (path === root.notePath && root.dirty && !root.noteSaveInFlight)
+      root.saveNow()
+  }
+
+  function confirmDeleteNote() {
+    if (!deleteNotePopup.opened || !deleteNotePopup.canDelete) return
+    deleteNotePopup.busy = true
+    // Prepare a usable replacement before touching the only open file.
+    if (root.openFiles.length === 1) root.startQuickCreate()
+    else root.moveNoteToTrash()
+  }
+
+  function moveNoteToTrash() {
+    if (!deleteNotePopup.busy || trashNoteProcess.running) return
+    const target = deleteNotePopup.targetPath
+    // gio also accepts directories. Restrict this action to regular notes
+    // and pass the path as a separate argument, never as shell source.
+    trashNoteProcess.command = ["sh", "-c",
+      'test -f "$1" && test ! -L "$1" && exec gio trash -- "$1"',
+      "jotpin-trash", target]
+    trashNoteProcess.running = true
   }
 
   function deleteEmptyUntitledFile(path) {
@@ -4549,6 +4627,10 @@ Item {
     root.quickCreating = false
     root.quickCreatedPath = ""
     root.replaceLastFilePath = ""
+    if (deleteNotePopup.busy) {
+      deleteNotePopup.busy = false
+      deleteNotePopup.close()
+    }
     root.statusText = message
   }
 
@@ -4565,6 +4647,12 @@ Item {
     root.quickCreatedPath = ""
     root.replaceLastFilePath = ""
     root.registerGeneratedUntitledPath(nextPath)
+    if (deleteNotePopup.busy) {
+      deleteNotePopup.replacementPath = nextPath
+      root.addOpenFile(nextPath, false)
+      root.moveNoteToTrash()
+      return
+    }
     root.registerRecentFile(nextPath)
     root.switchToFile(nextPath)
     if (closingPath !== "") root.closeFile(closingPath)
@@ -4575,8 +4663,8 @@ Item {
     var nextPath = root.normalizedFilePath(path)
     if (nextPath === "" ||
         root.renameInProgress || root.quickCreating || root.savingAs) return
-    root.renamingPath = nextPath
     root.renameValue = root.markdownStemForPath(nextPath)
+    root.renamingPath = nextPath
   }
 
   function cancelRenameFile() {
@@ -4588,8 +4676,8 @@ Item {
     root.pendingRenameCommit = false
     root.renameTargetChecking = false
     root.renameInProgress = false
-    root.renamingPath = root.renameOldPath
     root.renameValue = root.markdownStemForPath(root.renameOldPath)
+    root.renamingPath = root.renameOldPath
     root.statusText = message
   }
 
@@ -6140,6 +6228,29 @@ Item {
   }
 
   Process {
+    id: trashNoteProcess
+
+    onExited: function(exitCode, exitStatus) {
+      const target = deleteNotePopup.targetPath
+      const replacement = deleteNotePopup.replacementPath
+      deleteNotePopup.replacementPath = ""
+      deleteNotePopup.busy = false
+      deleteNotePopup.close()
+      if (exitCode !== 0 || exitStatus !== 0) {
+        if (replacement !== "") root.closeFile(replacement)
+        root.statusText = "Could not move note to Trash"
+        return
+      }
+      if (target === root.notePath) externalFileChangeTimer.stop()
+      root.finishCloseFile(target)
+      root.forgetRecentFile(target)
+      if (replacement !== "") root.registerRecentFile(replacement)
+      root.requestRecoveryDelete(target)
+      root.statusText = "Moved note to Trash"
+    }
+  }
+
+  Process {
     id: untitledDeleteProcess
 
     onExited: function(exitCode) {
@@ -6447,6 +6558,13 @@ Item {
     font.pixelSize: Style.font.bodySmall
   }
 
+  component TabDivider: Rectangle {
+    anchors.verticalCenter: parent.verticalCenter
+    width: Math.max(1, Style.space(1))
+    height: Math.round(parent.height * 0.5)
+    opacity: 0.26
+  }
+
   component ShortcutHelpRow: Row {
     id: helpRow
     required property var modelData
@@ -6488,7 +6606,11 @@ Item {
   }
 
   onOpenedChanged: {
-    if (!root.opened) root.liveCursorRevealPending = false
+    if (!root.opened) {
+      root.liveCursorRevealPending = false
+      tabMenu.close()
+      if (!deleteNotePopup.busy) deleteNotePopup.close()
+    }
     if (!root.opened) root.controlKeyHeld = false
     if (!root.opened) workspaceRelocationTimer.stop()
     if (!root.opened) root.maximizeStateObserved = false
@@ -6616,6 +6738,8 @@ Item {
     parent: root.sideMode ? sideWindow.contentItem : centerWindow.contentItem
     anchors.fill: parent
     focus: root.opened && !root.screensaverActive
+    readonly property bool shortcutsEnabled: root.opened && !root.screensaverActive &&
+      !deleteNotePopup.visible
     onActiveFocusChanged: {
       if (!activeFocus) root.controlKeyHeld = false
     }
@@ -6624,11 +6748,19 @@ Item {
       Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Control) root.controlKeyHeld = true
         if (event.key === Qt.Key_Escape) {
-          if (root.recoveryPromptOpen) {
+          if (fileTabs.dragIndex >= 0) {
+            fileTabs.endDrag(false)
             event.accepted = true
             return
           }
-          if (editorContextMenu.opened) {
+          if (deleteNotePopup.visible || root.recoveryPromptOpen) {
+            event.accepted = true
+            return
+          }
+          if (tabMenu.opened) {
+            tabMenu.close()
+            event.accepted = true
+          } else if (editorContextMenu.opened) {
             root.closeEditorContextMenu()
             event.accepted = true
           } else if (fileMenuPopup.opened) {
@@ -6651,106 +6783,106 @@ Item {
         if (event.key === Qt.Key_Control) root.controlKeyHeld = false
       }
       Shortcut {
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutSave
         onActivated: root.saveNow()
       }
 
       Shortcut {
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutSaveAs
         onActivated: root.openSaveAs()
       }
 
       Shortcut {
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutOpen
         onActivated: root.openFileChooser()
       }
 
       Shortcut {
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutOpenRecent
         onActivated: root.openMostRecentFile()
       }
 
       Shortcut {
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutClearRecent
         onActivated: root.clearRecentFiles()
       }
 
       Shortcut {
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutNew
         onActivated: root.openNewFile()
       }
 
       Shortcut {
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutPreview
         onActivated: root.toggleRaw()
       }
 
       Shortcut {
         id: fileMenuShortcut
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutFileMenu
         onActivated: root.toggleFileMenu()
       }
 
       Shortcut {
         id: presentationShortcut
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutPresentation
         onActivated: root.togglePresentation()
       }
 
       Shortcut {
         id: maximizeShortcut
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutMaximize
         onActivated: root.toggleMaximized()
       }
 
       Shortcut {
         id: settingsShortcut
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutSettings
         onActivated: root.toggleSettings()
       }
 
       Shortcut {
         id: shortcutHelpShortcut
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutHelp
         onActivated: root.toggleShortcutHelp()
       }
 
       Shortcut {
         id: nextFileShortcut
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutNextFile
         onActivated: root.switchRelativeFile(1)
       }
 
       Shortcut {
         id: previousFileShortcut
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutPreviousFile
         onActivated: root.switchRelativeFile(-1)
       }
 
       Shortcut {
         id: closeFileShortcut
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutCloseFile
         onActivated: root.closeActiveFile()
       }
 
       Shortcut {
         id: renameFileShortcut
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutRenameFile
         onActivated: root.renameActiveFile()
       }
@@ -6764,28 +6896,28 @@ Item {
 
       Shortcut {
         id: findShortcut
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutFind
         onActivated: root.openEditorCommand("find")
       }
 
       Shortcut {
         id: replaceShortcut
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutReplace
         onActivated: root.openEditorCommand("replace")
       }
 
       Shortcut {
         id: goToLineShortcut
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutGoToLine
         onActivated: root.openEditorCommand("line")
       }
 
       Shortcut {
         id: findNextShortcut
-        enabled: root.opened && !root.screensaverActive &&
+        enabled: focusScope.shortcutsEnabled &&
           root.findQuery !== ""
         sequence: root.shortcutFindNext
         onActivated: root.findInEditor(false)
@@ -6793,7 +6925,7 @@ Item {
 
       Shortcut {
         id: findPreviousShortcut
-        enabled: root.opened && !root.screensaverActive &&
+        enabled: focusScope.shortcutsEnabled &&
           root.findQuery !== ""
         sequence: root.shortcutFindPrevious
         onActivated: root.findInEditor(true)
@@ -6801,14 +6933,14 @@ Item {
 
       Shortcut {
         id: editorContextMenuShortcut
-        enabled: root.opened && !root.screensaverActive &&
+        enabled: focusScope.shortcutsEnabled &&
           !root.loadingFromFile && root.noteLoadError === ""
         sequence: root.shortcutContextMenu
         onActivated: root.openEditorContextMenuForKeyboard()
       }
 
       Shortcut {
-        enabled: root.opened && !root.screensaverActive
+        enabled: focusScope.shortcutsEnabled
         sequence: root.shortcutClose
         onActivated: root.dismiss()
       }
@@ -7048,7 +7180,10 @@ Item {
                   Qt.callLater(function() { fileMenuNewButton.forceActiveFocus() })
                 } else if (root.opened && !root.settingsOpen &&
                     !root.saveAsOpen && !root.shortcutHelpOpen) {
-                  Qt.callLater(function() { editor.forceActiveFocus() })
+                  Qt.callLater(function() {
+                    if (!deleteNotePopup.visible && !tabMenu.visible &&
+                        root.renamingPath === "") editor.forceActiveFocus()
+                  })
                 }
               }
 
@@ -7106,6 +7241,15 @@ Item {
                   onClicked: root.openFileChooser()
                 }
 
+                JotPinButton {
+                  objectName: "fileMenuDelete"
+                  width: parent.width
+                  text: "Delete note…"
+                  leftAlign: true
+                  focusable: true
+                  onClicked: root.requestDeleteNote(root.notePath)
+                }
+
                 Text {
                   width: parent.width
                   text: "Recent Files"
@@ -7129,7 +7273,8 @@ Item {
                   width: parent.width
                   height: Math.min(recentFilesColumn.implicitHeight,
                     Math.max(Style.space(72), Math.min(Style.space(240),
-                      focusScope.height - Style.space(280))))
+                      focusScope.height - Style.space(280) -
+                        fileMenuOpenButton.height - Style.spacing.controlGap)))
                   visible: root.recentFiles.length > 0
                   clip: true
                   ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -7186,6 +7331,152 @@ Item {
             }
           }
 
+          Popup {
+            id: tabMenu
+            parent: content
+            property string targetPath: ""
+            width: Style.space(190)
+            padding: Style.space(4)
+            focus: true
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+            function showFor(path, point) {
+              root.closeFileMenu()
+              root.closeEditorContextMenu()
+              targetPath = path
+              x = Math.max(0, Math.min(point.x, content.width - width))
+              y = Math.max(0, Math.min(point.y, content.height - implicitHeight))
+              open()
+            }
+
+            background: BorderSurface {
+              color: root.background
+              borderSpec: root.surfaceBorder
+              radius: Style.cornerRadius
+            }
+            contentItem: Column {
+              spacing: Style.spacing.controlGap
+              JotPinButton {
+                objectName: "tabMenuRename"
+                width: parent.width
+                text: "Rename"
+                leftAlign: true
+                focusable: true
+                onClicked: {
+                  tabMenu.close()
+                  root.beginRenameFile(tabMenu.targetPath)
+                }
+              }
+              JotPinButton {
+                objectName: "tabMenuClose"
+                width: parent.width
+                text: "Close tab"
+                leftAlign: true
+                focusable: true
+                onClicked: {
+                  tabMenu.close()
+                  root.closeFile(tabMenu.targetPath)
+                }
+              }
+              JotPinButton {
+                objectName: "tabMenuDelete"
+                width: parent.width
+                text: "Delete note…"
+                leftAlign: true
+                focusable: true
+                onClicked: root.requestDeleteNote(tabMenu.targetPath)
+              }
+            }
+          }
+
+          Popup {
+            id: deleteNotePopup
+            parent: content
+            anchors.centerIn: parent
+            width: Math.min(content.width, Style.space(420))
+            padding: Style.spacing.panelPadding
+            modal: true
+            focus: true
+            closePolicy: busy ? Popup.NoAutoClose : Popup.CloseOnEscape
+            property string targetPath: ""
+            property string replacementPath: ""
+            property bool busy: false
+            readonly property bool activeTarget: targetPath === root.notePath
+            readonly property bool canDelete: !busy &&
+              root.openFiles.some(file => file.path === targetPath) &&
+              !root.loadingFromFile && !root.quickCreating && !root.savingAs &&
+              !root.openingFile &&
+              !root.renameInProgress && root.renamingPath === "" &&
+              root.pendingClosePath === "" && root.pendingSwitchPath === "" &&
+              !root.pendingSwitchContinuationQueued && !root.untitledDeleteInFlight &&
+              !root.untitledBlankCheckInFlight && !root.openingMostRecent &&
+              (!activeTarget || (!root.noteSaveInFlight && !root.pendingSave &&
+                !root.dirty && !root.externalConflict && !root.externalReloadPending &&
+                !root.recoveryPromptOpen && root.noteLoadError === ""))
+
+            onOpened: cancelDeleteButton.forceActiveFocus()
+            onClosed: if (root.opened && !root.loadingFromFile) editor.forceActiveFocus()
+
+            background: BorderSurface {
+              color: root.background
+              borderSpec: root.surfaceBorder
+              radius: Style.cornerRadius
+            }
+            contentItem: Column {
+              spacing: Style.space(12)
+              Text {
+                width: parent.width
+                text: "Move this note to Trash?"
+                color: root.foreground
+                font.family: Style.font.family
+                font.pixelSize: Style.font.heading
+                font.bold: true
+                wrapMode: Text.WordWrap
+              }
+              Text {
+                objectName: "deleteNotePath"
+                width: parent.width
+                text: deleteNotePopup.targetPath
+                textFormat: Text.PlainText
+                color: root.foreground
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+                wrapMode: Text.WrapAnywhere
+              }
+              Text {
+                visible: !deleteNotePopup.canDelete
+                width: parent.width
+                text: deleteNotePopup.busy ? "Moving to Trash…" :
+                  "Finish the current file operation or resolve any unsaved changes first."
+                color: root.foreground
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+                wrapMode: Text.WordWrap
+              }
+              Row {
+                anchors.right: parent.right
+                spacing: Style.spacing.controlGap
+                JotPinButton {
+                  id: cancelDeleteButton
+                  objectName: "cancelDeleteNote"
+                  text: "Cancel"
+                  focusable: true
+                  enabled: !deleteNotePopup.busy
+                  onClicked: deleteNotePopup.close()
+                }
+                JotPinButton {
+                  objectName: "confirmDeleteNote"
+                  text: "Move to Trash"
+                  focusable: true
+                  bordered: true
+                  enabled: deleteNotePopup.canDelete
+                  opacity: enabled ? 1 : 0.5
+                  onClicked: root.confirmDeleteNote()
+                }
+              }
+            }
+          }
+
           Item {
             id: fileTabs
             anchors.top: header.bottom
@@ -7196,6 +7487,8 @@ Item {
               Style.font.bodySmall + Style.spacing.panelPadding)
             readonly property int tabRowHeight: Math.max(Style.space(20),
               singleRowHeight - Style.space(12))
+            readonly property int labelPadding: Style.space(6)
+            readonly property int closeWidth: Style.space(20)
             readonly property int maximumRows: root.fileTabRows
             readonly property int tabGap: Style.spacing.controlGap
             property int occupiedRows: 1
@@ -7203,32 +7496,142 @@ Item {
             readonly property int occupiedRowsHeight:
               occupiedRows * tabRowHeight + (occupiedRows - 1) * tabGap
 
+            // Keep the delegates and pointer grab alive until release. Measure
+            // targets once so shifting neighbors never move the hit boundaries.
+            property int dragIndex: -1
+            property point dragPoint
+            property point grabOffset
+            property var originalRows: []
+            property var midpoints: []
+            property var previewRows: null
+            property real initialWidth: 0
+            readonly property int edgeDirection: !previewRows ? 0
+              : dragPoint.x < Style.space(24) && fileTabsViewport.contentX > 0 ? -1
+              : dragPoint.x > fileTabsViewport.width - Style.space(24) &&
+                fileTabsViewport.contentX < tabScrollRail.contentRange ? 1 : 0
+
+            function beginDrag(index, offset) {
+              const rows = []
+              const centers = []
+              for (let i = 0; i < fileTabRepeater.count; i++) {
+                const tab = fileTabRepeater.itemAt(i)
+                const row = Math.round(tab.y / (tabRowHeight + tabGap))
+                if (!rows[row]) rows[row] = []
+                rows[row].push(i)
+                centers.push(tab.x + tab.width / 2)
+              }
+              originalRows = rows
+              midpoints = centers
+              grabOffset = offset
+              initialWidth = tabLayout.width
+              dragIndex = index
+            }
+
+            function updateDrop(point) {
+              if (dragIndex < 0) return
+              dragPoint = point
+              const pitch = tabRowHeight + tabGap
+              let row = Math.floor((point.y + tabGap / 2) / pitch)
+              // Just below the last configured row, offer the final position
+              // without silently increasing the user's row limit.
+              const append = originalRows.length === maximumRows &&
+                row === maximumRows && point.y < maximumRows * pitch + tabRowHeight
+              if (append) row--
+              if (point.x < 0 || point.x > fileTabsViewport.width || point.y < 0 ||
+                  row >= maximumRows || row > originalRows.length) {
+                if (previewRows) {
+                  previewRows = null
+                  positionRows(originalRows)
+                }
+                return
+              }
+              const rows = originalRows.map(items => items.filter(i => i !== dragIndex))
+              if (row === rows.length) rows.push([])
+              const x = point.x + fileTabsViewport.contentX
+              const slot = append ? -1 : rows[row].findIndex(i => midpoints[i] > x)
+              rows[row].splice(slot < 0 ? rows[row].length : slot, 0, dragIndex)
+              previewRows = rows.filter(items => items.length)
+              positionRows(previewRows)
+            }
+
+            function endDrag(commit) {
+              if (dragIndex < 0) return
+              const rows = previewRows
+              const changed = rows && JSON.stringify(rows) !== JSON.stringify(originalRows)
+              const mergedRows = originalRows.length > 1 && rows && rows.length === 1
+              dragIndex = -1
+              previewRows = null
+              originalRows = []
+              midpoints = []
+              if (commit && changed) root.applyFileTabRows(rows, mergedRows)
+              else if (fileTabRepeater.count === root.openFiles.length) layoutTabs()
+              scheduleTabLayout()
+            }
+
+            Timer {
+              running: fileTabs.edgeDirection !== 0
+              interval: 24
+              repeat: true
+              onTriggered: {
+                fileTabsViewport.contentX = Math.max(0, Math.min(
+                  tabScrollRail.contentRange, fileTabsViewport.contentX +
+                    fileTabs.edgeDirection * Style.space(12)))
+                fileTabs.updateDrop(fileTabs.dragPoint)
+              }
+            }
+
+            function positionRows(rows) {
+              let widest = 0
+              for (let row = 0; row < rows.length; row++) {
+                let left = 0
+                for (const index of rows[row]) {
+                  const tab = fileTabRepeater.itemAt(index)
+                  if (!tab) return
+                  const top = row * (tabRowHeight + tabGap)
+                  if (index === dragIndex) {
+                    dropSlot.x = left
+                    dropSlot.y = top
+                  } else {
+                    tab.x = left
+                    tab.y = top
+                  }
+                  widest = Math.max(widest, left + tab.width)
+                  left += tab.width + tabGap
+                }
+              }
+              occupiedRows = Math.max(1, rows.length)
+              tabLayout.width = dragIndex < 0 ? widest : Math.max(initialWidth, widest)
+              fileTabsViewport.contentX = Math.max(0, Math.min(
+                tabLayout.width - fileTabsViewport.width, fileTabsViewport.contentX))
+            }
+
             function layoutTabs() {
-              var availableWidth = fileTabsViewport.width
-              if (availableWidth <= 0) return
-              var rowWidths = [0]
-              var widestRow = 0
+              if (fileTabsViewport.width <= 0 || dragIndex >= 0) return
+              const rows = [[]]
+              const widths = [0]
+              const breaks = root.fileTabRowBreaks
               for (let index = 0; index < fileTabRepeater.count; index++) {
                 const tab = fileTabRepeater.itemAt(index)
                 if (!tab || tab.width <= 0) continue
-                // Independent rows let shorter tabs fill the space beside
-                // earlier tabs even after a long filename starts a new row.
+                // Respect explicit rows even when a shorter tab would fit
+                // above. Untouched sessions retain automatic wrapping.
                 let row = 0
-                while (row < rowWidths.length && rowWidths[row] > 0 &&
-                    rowWidths[row] + tabGap + tab.width > availableWidth) row++
-                if (row === rowWidths.length) {
-                  if (row < maximumRows) rowWidths.push(0)
-                  else row--
+                if (breaks.length || root.fileTabRowsMerged) {
+                  row = rows.length - 1
+                  if (breaks.indexOf(index) >= 0) row++
+                } else {
+                  while (row < widths.length && widths[row] > 0 &&
+                      widths[row] + tabGap + tab.width > fileTabsViewport.width) row++
                 }
-                tab.x = rowWidths[row] > 0 ? rowWidths[row] + tabGap : 0
-                tab.y = row * (tabRowHeight + tabGap)
-                rowWidths[row] = tab.x + tab.width
-                widestRow = Math.max(widestRow, rowWidths[row])
+                row = Math.min(row, maximumRows - 1)
+                if (row === rows.length) {
+                  rows.push([])
+                  widths.push(0)
+                }
+                rows[row].push(index)
+                widths[row] += tab.width + (widths[row] > 0 ? tabGap : 0)
               }
-              occupiedRows = rowWidths.length
-              tabLayout.width = widestRow
-              fileTabsViewport.contentX = Math.max(0, Math.min(
-                widestRow - availableWidth, fileTabsViewport.contentX))
+              positionRows(rows)
             }
 
             function scheduleTabLayout() {
@@ -7246,6 +7649,51 @@ Item {
             Component.onCompleted: scheduleTabLayout()
             height: Math.max(singleRowHeight,
               occupiedRowsHeight + Math.max(Style.space(12), tabScrollRail.height))
+
+            z: dragIndex >= 0 ? 10 : 0
+            Rectangle {
+              id: tabGhost
+              objectName: "tabGhost"
+              readonly property Item sourceTab: fileTabs.dragIndex < 0 ? null :
+                fileTabRepeater.itemAt(fileTabs.dragIndex)
+              visible: sourceTab !== null
+              x: fileTabs.dragPoint.x - fileTabs.grabOffset.x
+              y: fileTabs.dragPoint.y - fileTabs.grabOffset.y
+              width: sourceTab ? sourceTab.width : 0
+              height: fileTabs.tabRowHeight
+              radius: Style.cornerRadius
+              border.color: Commons.Color.accent
+              color: root.background
+              opacity: 0.88
+              z: 10
+              Text {
+                anchors.fill: parent
+                anchors.leftMargin: fileTabs.labelPadding + Style.space(1)
+                anchors.rightMargin: fileTabs.closeWidth
+                verticalAlignment: Text.AlignVCenter
+                text: fileTabs.dragIndex >= 0 && root.openFiles[fileTabs.dragIndex]
+                  ? root.markdownStemForPath(root.openFiles[fileTabs.dragIndex].path) : ""
+                textFormat: Text.PlainText
+                color: root.foreground
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+                elide: Text.ElideRight
+              }
+              TabDivider {
+                x: parent.width - fileTabs.closeWidth
+                color: root.foreground
+              }
+              Text {
+                anchors.right: parent.right
+                width: fileTabs.closeWidth
+                horizontalAlignment: Text.AlignHCenter
+                anchors.verticalCenter: parent.verticalCenter
+                text: "✕"
+                color: root.foreground
+                font.family: Style.font.family
+                font.pixelSize: Style.font.heading
+              }
+            }
 
             Flickable {
               id: fileTabsViewport
@@ -7266,48 +7714,73 @@ Item {
                 id: tabLayout
                 height: fileTabs.occupiedRowsHeight
 
+                Rectangle {
+                  id: dropSlot
+                  objectName: "tabDropSlot"
+                  visible: fileTabs.previewRows !== null
+                  width: tabGhost.width
+                  height: fileTabs.tabRowHeight
+                  color: Commons.Color.accent
+                  opacity: 0.17
+                  radius: Style.cornerRadius
+                }
+
                 Repeater {
                   id: fileTabRepeater
                   model: root.openFiles
 
                   onItemAdded: fileTabs.scheduleTabLayout()
-                  onItemRemoved: fileTabs.scheduleTabLayout()
+                  onItemRemoved: {
+                    fileTabs.endDrag(false)
+                    fileTabs.scheduleTabLayout()
+                  }
 
                   delegate: Item {
                     id: fileTab
                     required property var modelData
                     required property int index
                     objectName: "fileTab_" + index
+                    opacity: fileTabs.dragIndex === index && fileTabs.previewRows ? 0 : 1
+                    Behavior on x {
+                      enabled: fileTabs.previewRows !== null
+                      NumberAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic }
+                    }
+                    Behavior on y {
+                      enabled: fileTabs.previewRows !== null
+                      NumberAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic }
+                    }
                     readonly property string notePath: modelData.path
                     readonly property bool activeTab: notePath === root.notePath
-                    width: tabName.width + Style.space(2) + closeTabButton.width
+                    width: (renameField.visible
+                      ? Math.max(Style.space(64), tabButton.implicitWidth)
+                      : tabButton.implicitWidth) + closeTabButton.width
                     height: fileTabs.tabRowHeight
                     onWidthChanged: fileTabs.scheduleTabLayout()
 
-                    Row {
-                      width: parent.width
-                      height: parent.height
-                      spacing: Style.space(2)
+                    // The tab owns one continuous surface. Only the label area
+                    // switches or drags, leaving the trailing close target independent.
+                    JotPinButton {
+                      id: tabButton
+                      objectName: "fileTabSurface_" + fileTab.index
+                      anchors.fill: parent
+                      leftAlign: true
+                      horizontalPadding: fileTabs.labelPadding
+                      text: root.markdownStemForPath(fileTab.notePath)
+                      selected: fileTab.activeTab
+                      background: Qt.rgba(root.foreground.r, root.foreground.g,
+                        root.foreground.b, 0.055)
+                      hasCursor: tabNameMouseArea.containsMouse || closeTabButton.hot
+                      focusable: true
+                      tooltipText: closeTabButton.hot || renameField.visible ? "" :
+                        fileTab.notePath + "\nRename active file: " + root.shortcutRenameFile
+                      onClicked: root.switchToFile(fileTab.notePath)
 
                       Item {
                         id: tabName
-                        width: renameField.visible
-                          ? renameField.width
-                          : tabButton.implicitWidth
-                        height: fileTab.height
-
-                        JotPinButton {
-                          id: tabButton
-                          anchors.fill: parent
-                          visible: !renameField.visible
-                          text: root.markdownStemForPath(fileTab.notePath)
-                          selected: fileTab.activeTab
-                          hasCursor: tabNameMouseArea.containsMouse
-                          focusable: true
-                          tooltipText: fileTab.notePath +
-                            "\nRename active file: " + root.shortcutRenameFile
-                          onClicked: root.switchToFile(fileTab.notePath)
-                        }
+                        anchors.left: parent.left
+                        anchors.right: closeTabButton.left
+                        height: parent.height
+                        z: 2
 
                         Rectangle {
                           id: dirtyIndicator
@@ -7328,28 +7801,60 @@ Item {
 
                         MouseArea {
                           id: tabNameMouseArea
-                          visible: tabButton.visible
+                          visible: !renameField.visible
                           anchors.fill: parent
                           z: 2
                           hoverEnabled: true
-                          acceptedButtons: Qt.LeftButton
+                          acceptedButtons: Qt.LeftButton | Qt.RightButton
+                          preventStealing: true
+                          objectName: "fileTabPointer_" + fileTab.index
+                          cursorShape: pressed && moved ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                          property point pressPoint
+                          property bool moved: false
 
-                          onClicked: {
+                          onPressed: function(mouse) {
+                            fileTabsViewport.cancelFlick()
+                            moved = false
+                            pressPoint = mapToItem(fileTabsViewport, mouse.x, mouse.y)
+                          }
+                          onPositionChanged: function(mouse) {
+                            if (!(pressedButtons & Qt.LeftButton)) return
+                            const point = mapToItem(fileTabsViewport, mouse.x, mouse.y)
+                            if (!moved && Math.hypot(point.x - pressPoint.x,
+                                point.y - pressPoint.y) < Style.space(8)) return
+                            if (!moved) {
+                              moved = true
+                              fileTabs.beginDrag(fileTab.index,
+                                fileTab.mapFromItem(fileTabsViewport, pressPoint.x, pressPoint.y))
+                            }
+                            fileTabs.updateDrop(point)
+                          }
+                          onReleased: function(mouse) {
+                            if (!moved || mouse.button !== Qt.LeftButton) return
+                            fileTabs.updateDrop(mapToItem(fileTabsViewport, mouse.x, mouse.y))
+                            fileTabs.endDrag(true)
+                          }
+                          onCanceled: fileTabs.endDrag(false)
+                          onClicked: function(mouse) {
+                            if (moved) return
+                            if (mouse.button === Qt.RightButton) {
+                              tabMenu.showFor(fileTab.notePath, mapToItem(content, mouse.x, mouse.y))
+                              return
+                            }
                             tabButton.forceActiveFocus()
                             root.switchToFile(fileTab.notePath)
                           }
-
-                          onDoubleClicked: root.beginRenameFile(fileTab.notePath)
+                          onDoubleClicked: function(mouse) {
+                            if (mouse.button === Qt.LeftButton)
+                              root.beginRenameFile(fileTab.notePath)
+                          }
                         }
 
                         TextField {
                           id: renameField
+                          objectName: "fileTabRename_" + fileTab.index
                           visible: root.renamingPath === fileTab.notePath
-                          anchors.left: parent.left
-                          anchors.verticalCenter: parent.verticalCenter
-                          width: Math.max(Style.space(64),
-                            tabButton.implicitWidth)
-                          height: parent.height
+                          anchors.fill: parent
                           z: 3
                           text: root.renameValue
                           selectByMouse: true
@@ -7360,10 +7865,17 @@ Item {
                           font.pixelSize: Style.font.body
 
                           onVisibleChanged: {
-                            if (visible) {
-                              forceActiveFocus()
-                              selectAll()
-                            }
+                            if (!visible) return
+                            // Let the double-click finish and the filename binding settle.
+                            Qt.callLater(function() {
+                              if (!renameField.visible) return
+                              renameField.forceActiveFocus()
+                              renameField.selectAll()
+                            })
+                          }
+                          Keys.onEscapePressed: {
+                            root.cancelRenameFile()
+                            editor.forceActiveFocus()
                           }
                           onTextChanged: if (activeFocus) root.renameValue = text
                           onAccepted: root.commitRenameFile(text)
@@ -7374,29 +7886,61 @@ Item {
                           }
 
                           background: Rectangle {
-                            color: root.editorBackground
+                            // Cover only the old text, keeping the shared tab fill.
+                            color: Qt.tint(Qt.rgba(root.background.r, root.background.g,
+                              root.background.b, 1), tabButton.color)
                             radius: Style.cornerRadius
-                            border.color: Commons.Color.accent
-                            border.width: Math.max(1, Style.space(1))
                           }
                         }
+                      }
 
+                      Rectangle {
+                        visible: renameField.visible
+                        anchors.fill: parent
+                        z: 3
+                        color: "transparent"
+                        radius: Style.cornerRadius
+                        border.color: Commons.Color.accent
+                        border.width: Math.max(1, Style.space(1))
                       }
 
                       JotPinButton {
                         id: closeTabButton
-                        width: Style.space(24)
-                        height: fileTab.height
+                        objectName: "fileTabClose_" + fileTab.index
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: fileTabs.closeWidth
+                        height: parent.height
+                        z: 2
+                        TabDivider {
+                          objectName: "fileTabDivider_" + fileTab.index
+                          anchors.left: parent.left
+                          color: closeTabButton.foreground
+                        }
                         text: "✕"
+                        horizontalPadding: 0
                         fontFamily: Style.font.family
                         fontSize: Style.font.heading
-                        enabled: true
-                        focusable: true
-                          tooltipText: "Close " +
-                            root.markdownStemForPath(fileTab.notePath) +
+                        foreground: tabButton.selected ? tabButton._selectedColor : tabButton.foreground
+                        color: "transparent"
+                        borderSpec: activeFocus ? Border.controlSpec("focus", foreground, accent) : Border.none()
+                        opacity: hot || activeFocus ? 1 : 0.74
+                        focusable: !renameField.visible
+                        tooltipText: "Close " +
+                          root.markdownStemForPath(fileTab.notePath) +
                           (fileTab.activeTab
                             ? " (" + root.shortcutCloseFile + ")" : "")
-                        onClicked: root.closeFile(fileTab.notePath)
+                        onClicked: {
+                          if (renameField.visible) root.cancelRenameFile()
+                          root.closeFile(fileTab.notePath)
+                        }
+                        MouseArea {
+                          anchors.fill: parent
+                          acceptedButtons: Qt.RightButton
+                          onClicked: function(mouse) {
+                            tabMenu.showFor(fileTab.notePath, mapToItem(content, mouse.x, mouse.y))
+                          }
+                        }
                       }
                     }
                   }

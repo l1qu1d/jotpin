@@ -32,7 +32,7 @@ these integrations with:
 JOTPIN_ALLOW_DEPLOY=1 JOTPIN_ALLOW_CONFIG_CHANGES=1 bash install_safe.sh
 ```
 
-The installer needs Bash, `omarchy-shell`, `pgrep`, and GNU coreutils.
+The installer needs Bash, `omarchy-shell`, `pgrep`, GLib's `gio`, and GNU coreutils.
 Configuration integration also uses Omarchy, ripgrep, Perl, and `luac`.
 Work from a local source checkout, not the installed plugin directory.
 

@@ -612,6 +612,26 @@ ShellRoot {
         test.pad.setFileTabRows(1)
         tryVerify(function() { return long.y === first.y && third.y === first.y }, 2000,
           "the row preference still controls wrapping")
+        viewport.contentX = 0
+        mousePress(viewport, 8, 8, Qt.LeftButton)
+        mouseMove(viewport, viewport.width - 4, 8, 20)
+        tryVerify(function() { return viewport.contentX > 0 }, 1000,
+          "dragging near the right edge scrolls the strip")
+        mouseRelease(viewport, 8, viewport.height + 40, Qt.LeftButton)
+        test.pad.setFileTabRows(2)
+        tryVerify(function() { return long.y > first.y }, 2000, "automatic wrapping resumes")
+        viewport.contentX = 0
+        const dropX = Math.floor(third.x + third.width + 10)
+        mousePress(viewport, 12, long.y + 8, Qt.LeftButton)
+        mouseMove(viewport, dropX, 8, 20)
+        mouseRelease(viewport, dropX, 8, Qt.LeftButton)
+        compare(test.pad.openFiles[2].path, longTab.path, "moved the last lower tab up")
+        wait(180)
+        const moved = findChild(viewport.contentItem, "fileTab_2")
+        compare(moved.y, 0, "an explicitly merged row stays together even when it overflows")
+        verify(rail.visible, "the merged row is scrollable")
+        test.pad.setFileTabRows(3)
+        tryVerify(function() { return moved.y > 0 }, 2000, "changing the row limit restores wrapping")
         test.pad.openFiles = [welcome, untitled]
         tryVerify(function() { return !rail.visible && viewport.contentX === 0 }, 2000,
           "closing wide tabs hides the rail and returns the strip to the left")
@@ -1180,6 +1200,210 @@ ShellRoot {
       }
     }
 
+    function test_zzzzzzzzzzzzzzzzzzz_tab_actions() {
+      const pad = test.pad
+      const surface = test.editor.Window.window.contentItem
+      const viewport = findChild(surface, "fileTabsViewport")
+      const original = pad.notePath
+      const other = pad.defaultNotesDirectory + "/two words & more.md"
+      const protectedPath = pad.defaultNotesDirectory + "/folder.md"
+      function tab(i) { return findChild(viewport.contentItem, "fileTab_" + i) }
+      function control(name) {
+        var item = findChild(surface, name)
+        verify(item && item.visible, name + " is visible")
+        return item
+      }
+      function click(name) {
+        // Let Qt position the popup and its column before sending a window click.
+        wait(30)
+        const button = control(name)
+        mouseClick(button, button.width / 2, button.height / 2, Qt.LeftButton)
+      }
+      function menu(i) { mouseClick(tab(i), 8, tab(i).height / 2, Qt.RightButton) }
+      function idle() {
+        return !pad.loadingFromFile && !pad.noteSaveInFlight && !pad.dirty &&
+          !pad.pendingSave && !pad.renameInProgress && !pad.quickCreating
+      }
+      pad.saveNow()
+      tryVerify(idle, 3000, "initial note saved")
+      // Model a two-row Side strip with Weekly Report ending row one.
+      // Moving it to the start of row two does not change the flat order.
+      const savedFiles = pad.openFiles
+      const report = pad.defaultNotesDirectory + "/weekly report.md"
+      pad.openFiles = [savedFiles[0], {path: other}, {path: report}, {path: protectedPath}]
+      tryVerify(function() { return tab(3) && tab(3).x > tab(2).x }, 2000)
+      const half = Math.floor(tab(0).height / 2)
+      const lower = Math.floor(tab(0).height * 1.6)
+      mousePress(viewport, tab(3).x + 12, half, Qt.LeftButton)
+      mouseMove(viewport, 12, lower, 20)
+      verify(control("tabGhost").y > 0, "ghost follows the pointer into an empty row")
+      mouseRelease(viewport, 12, lower, Qt.LeftButton)
+      tryVerify(function() { return tab(3).y > 0 && tab(2).y === 0 }, 2000,
+        "dropping below creates a second row")
+      const secondY = tab(3).y + half
+      const reportX = tab(2).x
+      const reportWidth = tab(2).width
+      mousePress(viewport, reportX + 10, half, Qt.LeftButton)
+      mouseMove(viewport, 18, secondY, 20)
+      const ghost = control("tabGhost")
+      verify(Math.abs(ghost.x - 8) < 1, "ghost retains the original grab offset")
+      verify(Math.abs(ghost.y - tab(3).y) < 1, "ghost is on the destination row")
+      compare(ghost.width, reportWidth, "ghost has the dragged tab width")
+      tryVerify(function() { return tab(3).x >= reportWidth }, 1500,
+        "the next note moves aside before the mouse is released")
+      compare(pad.fileTabRowBreaks[0], 3, "preview leaves saved row boundaries alone")
+      mouseRelease(viewport, 18, secondY, Qt.LeftButton)
+      tryVerify(function() { return tab(2).y > 0 && tab(2).x === 0 && tab(3).x >= reportWidth },
+        2000, "Weekly Report stays at the start of the second row")
+      compare(pad.openFiles[2].path, report, "row-only movement keeps the same file order")
+      compare(pad.fileTabRowBreaks[0], 2, "row-only movement commits the new row boundary")
+      verify(!ghost.visible, "ghost disappears on release")
+      // At Side width the four labels can already occupy two rows of two.
+      // Dragging down from the third tab should put it after its neighbor.
+      const below = secondY + tab(2).height + 6
+      mousePress(viewport, 10, secondY, Qt.LeftButton)
+      mouseMove(viewport, 10, below, 20)
+      tryVerify(function() { return tab(3).x === 0 }, 1500,
+        "dragging below the final row shifts the last tab left")
+      mouseRelease(viewport, 10, below, Qt.LeftButton)
+      tryVerify(function() { return tab(3).y > 0 && tab(3).x > 0 }, 1500)
+      compare(pad.openFiles[3].path, report, "downward drop moves Weekly Report to the end")
+      compare(pad.fileTabRows, 2, "downward drop respects the row limit")
+      mouseDrag(viewport, tab(3).x + 8, secondY, -tab(3).x, 0, Qt.LeftButton)
+      tryVerify(function() { return tab(2).y > 0 && tab(3).x >= reportWidth }, 1500)
+      compare(pad.openFiles[2].path, report, "dragging back restores the second row")
+      mousePress(viewport, 10, secondY, Qt.LeftButton)
+      mouseMove(viewport, 4, half, 20)
+      tryVerify(function() { return tab(0).x >= reportWidth }, 1500, "preview shifts the first row")
+      keyClick(Qt.Key_Escape)
+      mouseRelease(viewport, 4, half, Qt.LeftButton)
+      tryVerify(function() { return tab(0).x === 0 && tab(2).y > 0 && !ghost.visible }, 1500,
+        "Escape restores the original layout")
+      compare(pad.notePath, original, "cross-row preview preserves editor identity")
+      for (const i of [0, 2]) {
+        const face = control("fileTabSurface_" + i)
+        const close = control("fileTabClose_" + i)
+        const pointer = control("fileTabPointer_" + i)
+        const divider = control("fileTabDivider_" + i)
+        compare(divider.parent, close)
+        compare(divider.x, 0, "the divider follows the close target")
+        verify(divider.visible && divider.height === Math.round(close.height / 2) &&
+          divider.opacity > 0 && divider.opacity < 0.4, "the separator stays short and subtle")
+        verify(face.horizontalPadding <= close.width / 3, "the title stays close to the separator")
+        compare(close.parent, face, "the close glyph belongs to its tab surface")
+        compare(face.width, tab(i).width, "tab fill spans the label and close target")
+        compare(close.x + close.width, face.width, "close target sits inside the right edge")
+        compare(pointer.width, close.x, "drag and close targets meet without overlapping")
+        verify(face.color.a > 0, "active and inactive tabs have a visible shared fill")
+      }
+      const closeReport = control("fileTabClose_2")
+      mouseMove(closeReport, closeReport.width / 2, half)
+      tryVerify(function() { return control("fileTabSurface_2").hasCursor }, 1000,
+        "hovering close highlights the entire tab")
+      mouseClick(closeReport, closeReport.width / 2, half, Qt.RightButton)
+      click("tabMenuRename")
+      const editing = control("fileTabRename_2")
+      tryCompare(editing, "activeFocus", true, 1500)
+      compare(editing.width, closeReport.x, "rename stays clear of the close target")
+      keyClick(Qt.Key_X)
+      click("fileTabClose_2")
+      verify(!pad.renameInProgress && pad.renamingPath === "",
+        "closing while editing cancels the uncommitted name")
+      compare(pad.openFiles.length, 3, "close glyph closes exactly one reordered tab")
+      compare(pad.openFiles[2].path, protectedPath, "the neighboring tab stays open")
+      compare(pad.notePath, original, "closing an inactive tab preserves the active note")
+      compare(pad.fileTabRowBreaks[0], 2, "closing a row leader retains its neighbor")
+      tryVerify(function() { return tab(2).y > 0 }, 1000)
+      click("fileTabClose_2")
+      compare(pad.fileTabRowBreaks.length, 0, "closing the only remaining lower tab removes its row")
+      pad.registerRecentFile(other)
+      pad.addOpenFile(protectedPath)
+      tryVerify(function() { return tab(2) && tab(2).x > tab(1).x }, 2000, "tab positions")
+      const y = Math.floor(tab(0).height / 2)
+      mousePress(viewport, tab(1).x + 8, y, Qt.LeftButton)
+      mouseMove(viewport, 3, y, 20)
+      verify(control("tabDropSlot").x < 4, "live opening is before the first tab")
+      tryVerify(function() { return tab(0).x >= tab(1).width }, 1500,
+        "the first tab shifts to make room before release")
+      mouseRelease(viewport, 3, y, Qt.LeftButton)
+      compare(pad.openFiles[0].path, other, "drag reorders without a click")
+      compare(pad.notePath, original, "drag leaves the editor on the original note")
+      tryVerify(function() { return tab(2).x > tab(1).x }, 2000)
+      const restingX = tab(2).x
+      mousePress(viewport, 8, y, Qt.LeftButton)
+      mouseMove(viewport, restingX + tab(2).width - 3, y, 10)
+      tryVerify(function() { return tab(1).x === 0 }, 1400, "neighbor fills the vacated slot")
+      mouseRelease(viewport, 12, y + 100, Qt.LeftButton)
+      compare(tab(2).x, restingX, "cancel restores hit targets before the next press")
+      compare(pad.openFiles[0].path, other, "release outside cancels the drag")
+      compare(control("fileTabPointer_0").cursorShape, Qt.PointingHandCursor,
+        "canceling releases the drag cursor")
+      mouseDrag(viewport, 8, y, tab(2).x + tab(2).width - 12, 0, Qt.LeftButton)
+      compare(pad.openFiles[2].path, other, "rightward drag inserts after the final tab")
+      tryVerify(function() { return tab(2).x > tab(1).x }, 2000)
+      mouseDrag(viewport, tab(2).x + 8, y, -tab(2).x, 0, Qt.LeftButton)
+      tryVerify(function() { return tab(2).x > tab(1).x }, 2000)
+      compare(pad.openFiles[0].path, other, "return drag restores the order")
+      menu(0)
+      click("tabMenuRename")
+      compare(pad.renamingPath, other, "context menu starts rename")
+      tryCompare(control("fileTabRename_0"), "selectedText", "two words & more", 2000)
+      keyClick(Qt.Key_Escape)
+      compare(pad.renamingPath, "", "Escape cancels rename")
+      compare(pad.notePath, original, "right-click targets the inactive tab")
+      menu(0)
+      click("tabMenuDelete")
+      compare(control("deleteNotePath").text, other, "confirmation identifies the exact file")
+      keyClick(Qt.Key_W, Qt.ControlModifier | Qt.ShiftModifier)
+      click("cancelDeleteNote")
+      compare(pad.openFiles.length, 3, "modal blocks shortcuts and cancel keeps every tab")
+      menu(2)
+      click("tabMenuDelete")
+      click("confirmDeleteNote")
+      tryCompare(pad, "statusText", "Could not move note to Trash", 3000,
+        "refuse to trash a directory named like a note")
+      compare(pad.openFiles.length, 3, "failure leaves tabs open")
+      menu(2)
+      click("tabMenuClose")
+      compare(pad.openFiles.length, 2, "close removes only the requested tab")
+      tryVerify(function() { return tab(1).x > 0 }, 2000)
+      mouseDoubleClickSequence(tab(0), 10, y, Qt.LeftButton)
+      tryVerify(function() { return idle() && pad.notePath === other &&
+        pad.startupContentRevealed }, 3000, "double click switches to the note")
+      compare(pad.renamingPath, other, "double-click starts rename")
+      const field = control("fileTabRename_0")
+      tryVerify(function() { return field.activeFocus && field.selectedText === "two words & more" },
+        2000, "the whole stem stays selected after loading")
+      keyClick(Qt.Key_X)
+      compare(field.text, "x", "first key replaces all characters")
+      keyClick(Qt.Key_Return)
+      const renamed = pad.defaultNotesDirectory + "/x.md"
+      tryVerify(function() { return idle() && pad.notePath === renamed }, 3000, "renamed on disk")
+      tryVerify(function() { return tab(1).x > 0 }, 2000)
+      mouseClick(tab(1), 8, y, Qt.LeftButton)
+      tryVerify(function() { return idle() && pad.notePath === original }, 3000)
+      menu(0)
+      click("tabMenuDelete")
+      click("confirmDeleteNote")
+      tryVerify(function() { return pad.openFiles.length === 1 }, 3000, "inactive note trashed")
+      compare(pad.notePath, original, "inactive delete preserves active note")
+      verify(pad.recentFiles.indexOf(renamed) < 0 && !pad.fileEditorStates[renamed],
+        "deleted note leaves recent files and undo history")
+      pad.replaceEditorText("latest unsaved text", 0)
+      pad.noteEdited()
+      pad.toggleFileMenu()
+      click("fileMenuDelete")
+      compare(control("deleteNotePath").text, original, "File menu targets the active note")
+      tryCompare(control("confirmDeleteNote"), "enabled", true, 3000, "save before trash")
+      click("confirmDeleteNote")
+      tryVerify(function() {
+        return idle() && pad.notePath !== original && pad.openFiles.length === 1 &&
+          pad.isGeneratedUntitledPath(pad.notePath) && !pad.presentationSettingsWriteInFlight &&
+          !pad.presentationSettingsWritePending
+      }, 5000, "last note is replaced with a persisted blank tab")
+      compare(test.editor.text, "", "replacement is blank")
+    }
+
     function cleanupTestCase() {
       var expected = [
         "test_control_press_and_release_routes_to_jotpin",
@@ -1205,7 +1429,8 @@ ShellRoot {
         "test_zzzzzzzzzzzzzzz_empty_task_and_table_boundary_keep_their_rows",
         "test_zzzzzzzzzzzzzzzz_reference_links_and_fences_keep_editable_rows",
         "test_zzzzzzzzzzzzzzzzz_caret_stays_on_the_intended_row_during_edits",
-        "test_zzzzzzzzzzzzzzzzzz_emoji_caret_and_backspace_preserve_text"
+        "test_zzzzzzzzzzzzzzzzzz_emoji_caret_and_backspace_preserve_text",
+        "test_zzzzzzzzzzzzzzzzzzz_tab_actions"
       ]
       var success = qtest_results.failCount === 0 &&
         qtest_results.skipCount === 0 && qtest_results.passCount === expected.length + 1 &&

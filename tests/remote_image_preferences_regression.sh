@@ -46,7 +46,9 @@ run_profile() {
 check_disk() {
   node -e 'const fs=require("node:fs"), assert=require("node:assert/strict");
     const data=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
-    assert.equal(data.version, 11);
+    assert.equal(data.version, 12);
+    assert.deepEqual(data.fileTabRowBreaks, []);
+    assert.equal(data.fileTabRowsMerged, false);
     assert.equal(data.showRemoteImages, JSON.parse(process.argv[2]));
     if (process.argv[3]) assert.equal(data.fileTabRows, Number(process.argv[3]));' \
     "$TEST_TMP_DIR/$1/.local/state/jotpin/settings.json" "$2" "${3:-}"
@@ -68,6 +70,9 @@ seed_legacy() {
   printf '%s\n' "$2" > "$TEST_TMP_DIR/$1/.local/state/jotpin/settings.json"
 }
 seed_legacy legacy '{"version":10,"fileTabRows":4}'
+seed_legacy prior '{"version":11,"fileTabRows":2,"showRemoteImages":true}'
+run_profile restoredOn prior
+check_disk prior true 2
 run_profile close legacy
 check_disk legacy null 4
 seed_legacy oldOn '{"version":10,"showRemoteImages":true,"remoteImageOnboardingSeen":true}'
