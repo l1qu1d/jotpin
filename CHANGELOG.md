@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
+- Drag tabs with a live preview as neighbors slide aside. JotPin restores
+  the chosen order and row breaks on the next launch.
+- Bring the close button closer to the tab title and separate it with a fine line.
+- Right-click a tab to rename, close, or delete its note. Double-clicking
+  selects the full name for immediate replacement.
+- Move notes to Trash with confirmation from the tab menu or the File menu.
+
 ## [1.0.2] - 2026-12-11
 
 - Wait for an explicit choice before loading remote images on first install and

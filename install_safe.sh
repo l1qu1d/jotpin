@@ -158,6 +158,8 @@ fi
 
 command -v omarchy-shell >/dev/null 2>&1 || \
   fail 'omarchy-shell is unavailable, so the live shell state cannot be checked'
+command -v gio >/dev/null 2>&1 || \
+  fail 'gio (glib2) is required to move notes to Trash'
 command -v pgrep >/dev/null 2>&1 || \
   fail 'pgrep is unavailable, so the live shell state cannot be checked'
 

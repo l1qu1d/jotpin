@@ -471,6 +471,11 @@ ShellRoot {
               return
             }
           }
+          if (pad.openFiles[0].path !== test.sessionPath ||
+              JSON.stringify(pad.fileTabRowBreaks) !== "[1]") {
+            test.fail("restored session lost the first tab or its row boundary")
+            return
+          }
           var restoredUntitled = false
           for (var restoredIndex = 0;
                restoredIndex < pad.openFiles.length; restoredIndex++) {
@@ -3013,6 +3018,9 @@ ShellRoot {
               projection: emptyProjection }))
           return
         }
+        const current = pad.activeFileIndex()
+        const rest = pad.openFiles.map((file, i) => i).filter(i => i !== current)
+        pad.applyFileTabRows([[current], rest])
         console.log("PERSIST_SESSION_PATH: " + pad.notePath)
         test.pass("New created a visually clear untitled file in the persisted session")
         pad.close()

@@ -69,7 +69,7 @@ jobs:
     steps:
       - name: Install isolated test dependencies
         run: |
-          pacman -Syu --noconfirm --needed git nodejs jq ripgrep lua perl md4c qt6-tools ttf-dejavu ttf-jetbrains-mono-nerd noto-fonts fontconfig procps-ng which diffutils
+          pacman -Syu --noconfirm --needed git glib2 nodejs jq ripgrep lua perl md4c qt6-tools ttf-dejavu ttf-jetbrains-mono-nerd noto-fonts fontconfig procps-ng which diffutils
           # Omarchy ships Hyprland QML type information with its Quickshell build.
           cd /tmp
           curl --fail --silent --show-error --location --remote-name "https://pkgs.omarchy.org/stable/x86_64/$OMARCHY_QUICKSHELL_PACKAGE"

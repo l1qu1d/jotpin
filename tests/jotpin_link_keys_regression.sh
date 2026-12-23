@@ -14,12 +14,12 @@ trap cleanup EXIT
 fail() {
   printf 'FAIL: %s\n' "$*" >&2
   if [[ -f "$OUTPUT_PATH" ]]; then
-    sed -n '1,320p' "$OUTPUT_PATH" >&2
+    rg -v 'qt.qml.usedbeforedeclared:' "$OUTPUT_PATH" | tail -n 100 >&2 || true
   fi
   exit 1
 }
 
-for command in quickshell timeout mktemp mkdir cp ln rg sed; do
+for command in quickshell gio jq timeout mktemp mkdir cp ln rg sed; do
   command -v "$command" >/dev/null 2>&1 || fail "$command is missing"
 done
 
@@ -36,6 +36,9 @@ mkdir -m 700 -p -- "$CONFIG_DIR/jotpin/markdown" \
   "$TEST_TMP_DIR/home" "$TEST_TMP_DIR/runtime" "$TEST_TMP_DIR/cache" \
   "$TEST_TMP_DIR/state" "$TEST_TMP_DIR/data"
 mkdir -p "$TEST_TMP_DIR/home/Documents/Notes" "$CONFIG_DIR/jotpin/assets"
+notes="$TEST_TMP_DIR/home/Documents/Notes"
+mkdir "$notes/folder.md"
+printf 'other note' > "$notes/two words & more.md"
 cp "$ROOT_DIR/tests/fixtures/persistence-base.md" "$TEST_TMP_DIR/home/Documents/Notes/welcome.md"
 cp "$ROOT_DIR/tests/fixtures/markdown-image.svg" "$TEST_TMP_DIR/home/Documents/Notes/markdown-image.svg"
 sed 's/width="96" height="48"/width="1200" height="400"/' "$ROOT_DIR/tests/fixtures/markdown-image.svg" > "$TEST_TMP_DIR/home/Documents/Notes/large-image.svg"
@@ -64,7 +67,7 @@ env -u QT_QPA_PLATFORMTHEME -u WAYLAND_DISPLAY -u DISPLAY \
     XDG_DATA_HOME="$TEST_TMP_DIR/data" \
     XDG_RUNTIME_DIR="$TEST_TMP_DIR/runtime" \
     XDG_CACHE_HOME="$TEST_TMP_DIR/cache" \
-    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+    GIO_USE_VFS=local QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
     timeout --kill-after=1s 60s quickshell --no-duplicate \
       --path "$CONFIG_DIR/shell.qml" >"$OUTPUT_PATH" 2>&1
 status=$?
@@ -79,6 +82,17 @@ if rg -q 'JOTPIN_LINK_KEYS_FAIL:|FAIL!|QFATAL|ReferenceError:|TypeError:|SyntaxE
 fi
 [[ "$(rg -c 'JOTPIN_LINK_KEYS_RESULT: pass' "$OUTPUT_PATH" || true)" == 1 ]] || \
   fail "JotPin Ctrl-key integration regression did not report a clean result"
+
+trash="$TEST_TMP_DIR/data/Trash/files"
+[[ -d "$notes/folder.md" && ! -e "$notes/two words & more.md" &&
+   ! -e "$notes/x.md" && ! -e "$notes/welcome.md" &&
+   -f "$trash/x.md" && "$(<"$trash/x.md")" == "other note" &&
+   -f "$trash/welcome.md" && "$(<"$trash/welcome.md")" == "latest unsaved text" ]] ||
+  fail "unexpected note or Trash contents after delete"
+jq -e '.openFiles == [.notePath] and .generatedUntitledPaths == [.notePath]
+  and .recentFiles == [.notePath]' "$TEST_TMP_DIR/home/.local/state/jotpin/settings.json" >/dev/null ||
+  fail "deleted tabs persisted in saved session"
+printf '%s\n' 'PASS: tab drag, context menu, select-all rename and confirmed Trash preserve note contents'
 
 printf '%s\n' \
   'PASS: synthetic Qt Ctrl press/release reaches JotPin and controls the renderer marker' \

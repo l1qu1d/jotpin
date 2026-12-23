@@ -113,8 +113,17 @@ from the Apps list.
   files from the grouped `File` menu. Non-Markdown extensions are rejected.
 - Work across a horizontally scrollable tab strip with one to five configured
   rows. Use the mouse wheel over the tabs or drag anywhere on the scrollbar
-  to reach a long filename. Tab labels hide `.md`, and a double-click or `F2`
-  renames the filename stem without replacing an existing file.
+  to reach a long filename. Drag a tab between positions or rows. A translucent
+  copy follows the pointer while the other tabs slide aside. Drop just below
+  the last configured row to move a tab to the end. Escape cancels a drag.
+  JotPin remembers the order and row breaks across restarts. Changing the
+  number of tab rows restores automatic wrapping.
+- Double-click a tab or press `F2` to select the entire filename stem. Type
+  a replacement, then press Enter to rename or Escape to cancel. JotPin
+  keeps the `.md` extension and refuses to overwrite an existing file.
+- Right-click a tab to rename it, close it, or choose `Delete note…`. Use
+  `File → Delete note…` for the active note. Check the full path and confirm
+  to move the file to Trash. If Trash is unavailable, the note stays open.
 - Restore the active note, open tabs, newly created notes, presentation, and
   settings after the panel or shell restarts.
 - Autosave after 1.5 seconds of inactivity, save immediately with `Ctrl+S`,
@@ -258,7 +267,8 @@ when you intentionally want to remove the corresponding user data.
 JotPin runs inside Omarchy's Quickshell process and uses the packaged
 `qs.Commons` and `qs.Ui` QML modules. Floating windows use Hyprland's Lua
 configuration API through `hyprctl`. Omarchy includes these dependencies,
-GNU coreutils, and findutils. Remote image previews use curl.
+GNU coreutils, and findutils. Remote image previews use curl. Moving notes
+to Trash uses `gio trash` from GLib (Arch package `glib2`).
 
 No account or cloud service is needed. Markdown parsing, syntax highlighting,
 and English (US) spellcheck run locally with bundled workers and dictionaries.

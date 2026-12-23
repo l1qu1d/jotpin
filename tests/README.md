@@ -7,7 +7,7 @@ files.
 ## Test dependencies
 
 The complete headless suite uses Bash, Node.js, jq, ripgrep, Perl, the Lua compiler
-(`luac`), curl, GNU coreutils/findutils, Omarchy's `omarchy` validator, Quickshell's
+(`luac`), curl, GLib’s `gio`, GNU coreutils/findutils, Omarchy's `omarchy` validator, Quickshell's
 offscreen Qt backend, and `md2html` from `md4c`. Syntax highlighting and
 spellcheck use the generated assets committed to the repository; the suite
 does not fetch npm packages or depend on system spelling or highlighting
@@ -104,6 +104,14 @@ through the real resize and Undo handlers. Oversized images with following text
 exercise wrapped object boundaries and width fitting. Image caption placement
 and the introductory text staying above the image are checked during resizing. Inline-code typing colors are checked
 both immediately and after parser reconciliation.
+
+The same harness checks the drag ghost, live shifts before release, row-only
+moves, drops below the last row, cancellation, edge scrolling, select-all
+rename and both delete menus with Qt mouse and keyboard events. It checks a
+private XDG Trash for the exact saved note contents, rejects a directory with a
+Markdown suffix, and verifies the last-tab replacement. The persistence harness
+checks reordered tabs and manual row breaks after a fresh launch. Version 11
+settings migrate to automatic wrapping and preserve the remote-image choice.
 
 `link_mutation_regression.cjs` deliberately breaks eight disposable source copies:
 links disabled, coordinate drift, links active in blank space, plain-click
@@ -486,8 +494,9 @@ live lifecycle checks remain opt-in because they control the active compositor.
 The headless suite validates the plugin manifest, checks the source-preserving editor
 bindings, and runs the CommonMark/GFM fixtures through the installed `md2html`
 parser using disposable notes.
-It also guards the file-tab layout invariant that each close control remains to
-the right of its filename when inline rename is enabled.
+It checks that the filename and close control share a single tab background.
+The pointer tests verify hover feedback, separate drag and close targets, and
+closing the intended tab after a reorder.
 
 ### Visual smoke test
 
