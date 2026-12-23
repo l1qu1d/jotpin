@@ -264,6 +264,7 @@ ShellRoot {
       var payload = ({})
       if (test.mode !== "settings-restore") payload.mode = "center"
       if (test.mode !== "session-restore" &&
+          test.mode !== "session-merged-restore" &&
           test.mode !== "recent-restore" &&
           test.mode !== "recent-clear-restore" &&
           test.mode !== "tab-state-restore") payload.path = test.notePath
@@ -457,6 +458,15 @@ ShellRoot {
           test.enterPhase(210)
           return
         }
+        if (test.mode === "session-merged-restore") {
+          if (pad.loadingFromFile || pad.noteLoadedPath !== pad.notePath) return
+          if (pad.notePath !== test.sessionPath || pad.openFiles.length < 2 ||
+              pad.fileTabRowBreaks.length || !pad.fileTabRowsMerged)
+            return test.fail("restored session lost its explicitly merged row")
+          test.pass("restored an explicit single row without switching to automatic wrapping")
+          test.finish()
+          return
+        }
         if (test.mode === "session-restore") {
           if (pad.loadingFromFile || pad.noteLoadedPath !== pad.notePath) return
           if (pad.notePath !== test.sessionPath || pad.openFiles.length < 2) {
@@ -493,7 +503,9 @@ ShellRoot {
             return
           }
           test.pass("session restore recovered the active untitled file and tab")
-          test.finish()
+          pad.applyFileTabRows([pad.openFiles.map((file, i) => i)], true)
+          pad.close()
+          test.enterPhase(91)
           return
         }
 
@@ -3028,7 +3040,7 @@ ShellRoot {
         return
       }
 
-      if (test.phase === 91 && test.mode === "session-prepare") {
+      if (test.phase === 91 && (test.mode === "session-prepare" || test.mode === "session-restore")) {
         if (pad.pendingSave || pad.noteSaveInFlight ||
             pad.presentationSettingsWritePending ||
             pad.presentationSettingsWriteInFlight ||

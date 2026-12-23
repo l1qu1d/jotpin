@@ -618,6 +618,20 @@ ShellRoot {
         tryVerify(function() { return viewport.contentX > 0 }, 1000,
           "dragging near the right edge scrolls the strip")
         mouseRelease(viewport, 8, viewport.height + 40, Qt.LeftButton)
+        test.pad.setFileTabRows(2)
+        tryVerify(function() { return long.y > first.y }, 2000, "automatic wrapping resumes")
+        viewport.contentX = 0
+        const dropX = Math.floor(third.x + third.width + 10)
+        mousePress(viewport, 12, long.y + 8, Qt.LeftButton)
+        mouseMove(viewport, dropX, 8, 20)
+        mouseRelease(viewport, dropX, 8, Qt.LeftButton)
+        compare(test.pad.openFiles[2].path, longTab.path, "moved the last lower tab up")
+        wait(180)
+        const moved = findChild(viewport.contentItem, "fileTab_2")
+        compare(moved.y, 0, "an explicitly merged row stays together even when it overflows")
+        verify(rail.visible, "the merged row is scrollable")
+        test.pad.setFileTabRows(3)
+        tryVerify(function() { return moved.y > 0 }, 2000, "changing the row limit restores wrapping")
         test.pad.openFiles = [welcome, untitled]
         tryVerify(function() { return !rail.visible && viewport.contentX === 0 }, 2000,
           "closing wide tabs hides the rail and returns the strip to the left")

@@ -48,6 +48,7 @@ check_disk() {
     const data=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
     assert.equal(data.version, 12);
     assert.deepEqual(data.fileTabRowBreaks, []);
+    assert.equal(data.fileTabRowsMerged, false);
     assert.equal(data.showRemoteImages, JSON.parse(process.argv[2]));
     if (process.argv[3]) assert.equal(data.fileTabRows, Number(process.argv[3]));' \
     "$TEST_TMP_DIR/$1/.local/state/jotpin/settings.json" "$2" "${3:-}"

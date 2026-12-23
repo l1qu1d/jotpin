@@ -271,6 +271,7 @@ Item {
     Math.max(1, Math.round(Style.font.body * editorTextScale / 100))
   property int fileTabRows: 2
   property var fileTabRowBreaks: []
+  property bool fileTabRowsMerged: false
   readonly property int minimumFileTabRows: 1
   readonly property int maximumFileTabRows: 5
   property bool shortcutHelpOpen: false
@@ -568,7 +569,10 @@ Item {
   function setFileTabRows(value) {
     var rows = root.normalizedFileTabRows(value)
     if (!root.presentationSettingsLoaded) root.pendingFileTabRows = rows
-    if (root.fileTabRows !== rows) root.fileTabRowBreaks = []
+    if (root.fileTabRows !== rows) {
+      root.fileTabRowBreaks = []
+      root.fileTabRowsMerged = false
+    }
     root.fileTabRows = rows
   }
 
@@ -1854,6 +1858,7 @@ Item {
     var storedSidePlacement = ""
     var storedFileTabRows = 0
     var storedRowBreaks = []
+    var storedRowsMerged = false
     var storedEditorTextScale = 100
     var storedSettingsVersion = 0
     var storedSettingsParsed = false
@@ -1880,8 +1885,10 @@ Item {
         storedSidePlacement = root.normalizedSidePlacement(
           parsed.sidePlacement !== undefined ? parsed.sidePlacement :
             parsed.side)
-        if (storedSettingsVersion >= 12 && Array.isArray(parsed.fileTabRowBreaks))
+        if (storedSettingsVersion >= 12 && Array.isArray(parsed.fileTabRowBreaks)) {
           storedRowBreaks = parsed.fileTabRowBreaks
+          storedRowsMerged = parsed.fileTabRowsMerged === true
+        }
         if (parsed.fileTabRows !== undefined)
           storedFileTabRows = root.normalizedFileTabRows(parsed.fileTabRows)
         if (typeof parsed.editorTextScale === "number" && isFinite(parsed.editorTextScale))
@@ -1951,8 +1958,10 @@ Item {
     root.restoreFileSession(storedOpenFiles, storedNotePath)
     if (!hadPendingFileTabRows && storedRowBreaks.length < root.fileTabRows &&
         storedRowBreaks.every((start, i) => Number.isInteger(start) &&
-          start > (i ? storedRowBreaks[i - 1] : 0) && start < root.openFiles.length))
+          start > (i ? storedRowBreaks[i - 1] : 0) && start < root.openFiles.length)) {
       root.fileTabRowBreaks = storedRowBreaks
+      root.fileTabRowsMerged = storedRowsMerged && !storedRowBreaks.length && root.openFiles.length > 1
+    }
     var restoredPaths = root.persistedOpenFilePaths()
     var restoredGenerated = []
     for (let generatedIndex = 0;
@@ -2032,6 +2041,7 @@ Item {
       sidePlacement: root.sidePlacement,
       fileTabRows: root.fileTabRows,
       fileTabRowBreaks: root.fileTabRowBreaks,
+      fileTabRowsMerged: root.fileTabRowsMerged,
       editorTextScale: root.editorTextScale,
       notesDirectory: root.defaultNotesDirectory,
       notePath: root.notePath,
@@ -3600,7 +3610,7 @@ Item {
     root.performSwitchToFile(nextPath)
   }
 
-  function applyFileTabRows(rows) {
+  function applyFileTabRows(rows, mergedRows = false) {
     // Flatten in visual order so keyboard navigation agrees with the drop.
     var files = []
     var breaks = []
@@ -3614,6 +3624,9 @@ Item {
       }
     }
     if (files.length !== root.openFiles.length || breaks.length >= root.fileTabRows) return
+    // Only an explicit merge should keep an overflowing strip on one row.
+    // Reordering tabs in a naturally single row still allows future wrapping.
+    root.fileTabRowsMerged = !breaks.length && (mergedRows || root.fileTabRowsMerged)
     root.fileTabRowBreaks = breaks
     root.openFiles = files
     root.schedulePersistedSettingsSave()
@@ -3675,6 +3688,7 @@ Item {
 
     var remaining = root.openFiles.slice()
     remaining.splice(closingIndex, 1)
+    if (remaining.length === 1) root.fileTabRowsMerged = false
     root.fileTabRowBreaks = root.fileTabRowBreaks
       .map(start => start > closingIndex ? start - 1 : start)
       .filter((start, i, starts) => start > 0 && start < remaining.length &&
@@ -7544,11 +7558,12 @@ Item {
               if (dragIndex < 0) return
               const rows = previewRows
               const changed = rows && JSON.stringify(rows) !== JSON.stringify(originalRows)
+              const mergedRows = originalRows.length > 1 && rows && rows.length === 1
               dragIndex = -1
               previewRows = null
               originalRows = []
               midpoints = []
-              if (commit && changed) root.applyFileTabRows(rows)
+              if (commit && changed) root.applyFileTabRows(rows, mergedRows)
               else if (fileTabRepeater.count === root.openFiles.length) layoutTabs()
               scheduleTabLayout()
             }
@@ -7601,7 +7616,7 @@ Item {
                 // Respect explicit rows even when a shorter tab would fit
                 // above. Untouched sessions retain automatic wrapping.
                 let row = 0
-                if (breaks.length) {
+                if (breaks.length || root.fileTabRowsMerged) {
                   row = rows.length - 1
                   if (breaks.indexOf(index) >= 0) row++
                 } else {

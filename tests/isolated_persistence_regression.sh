@@ -484,6 +484,9 @@ jq --arg blocked_path "$TEST_POLICY_NON_MD_PATH" \
 mv -- "$session_settings_path.tmp" "$session_settings_path"
 printf '%s\n' 'PASS: session state persisted the generated active file and tab'
 run_stage session-restore "$session_path"
+jq -e '.fileTabRowsMerged == true and .fileTabRowBreaks == []' "$session_settings_path" >/dev/null || \
+  fail "the explicit single row was not saved"
+run_stage session-merged-restore "$session_path"
 run_stage open
 [[ "$(<"$TEST_OPEN_NOTE")" == "base" ]] || \
   fail "Open stage changed the existing target file"

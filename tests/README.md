@@ -110,7 +110,8 @@ moves, drops below the last row, cancellation, edge scrolling, select-all
 rename and both delete menus with Qt mouse and keyboard events. It checks a
 private XDG Trash for the exact saved note contents, rejects a directory with a
 Markdown suffix, and verifies the last-tab replacement. The persistence harness
-checks reordered tabs and manual row breaks after a fresh launch. Version 11
+checks reordered tabs, manual row breaks and an explicitly merged single
+row after a fresh launch. Version 11
 settings migrate to automatic wrapping and preserve the remote-image choice.
 
 `link_mutation_regression.cjs` deliberately breaks eight disposable source copies:
