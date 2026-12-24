@@ -6245,7 +6245,8 @@ Item {
       root.finishCloseFile(target)
       root.forgetRecentFile(target)
       if (replacement !== "") root.registerRecentFile(replacement)
-      root.requestRecoveryDelete(target)
+      // Trash contains only the saved file. Keep any unread recovery edits
+      // so reopening the restored note can still offer Recover or Discard.
       root.statusText = "Moved note to Trash"
     }
   }

@@ -108,7 +108,8 @@ both immediately and after parser reconciliation.
 The same harness checks the drag ghost, live shifts before release, row-only
 moves, drops below the last row, cancellation, edge scrolling, select-all
 rename and both delete menus with Qt mouse and keyboard events. It checks a
-private XDG Trash for the exact saved note contents, rejects a directory with a
+private XDG Trash for the exact saved note contents, verifies that an inactive
+tab's unread recovery snapshot survives deletion, rejects a directory with a
 Markdown suffix, and verifies the last-tab replacement. The persistence harness
 checks reordered tabs, manual row breaks and an explicitly merged single
 row after a fresh launch. Version 11

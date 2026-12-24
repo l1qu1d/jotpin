@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import QtTest
 import Quickshell
+import Quickshell.Io
 import "./jotpin" as JotPin
 
 // This test hosts the real JotPin editor in Quickshell and sends QtTest key
@@ -24,6 +25,13 @@ ShellRoot {
   property int externalOpenCount: 0
   property string lastExternalTarget: ""
   property var completedTests: []
+
+  FileView {
+    id: unreadRecovery
+    property bool written: false
+    printErrors: false
+    onSaved: written = true
+  }
 
   function captureExternalUrl(target) {
     test.externalOpenCount++
@@ -1382,6 +1390,15 @@ ShellRoot {
       tryVerify(function() { return tab(1).x > 0 }, 2000)
       mouseClick(tab(1), 8, y, Qt.LeftButton)
       tryVerify(function() { return idle() && pad.notePath === original }, 3000)
+      // An inactive tab can have crash edits the current editor has never seen.
+      tryVerify(function() { return pad.recoveryDirectoryReady &&
+        !pad.recoveryDeletePath && !pad.recoveryDeleteQueue.length }, 3000)
+      unreadRecovery.path = pad.recoveryPathFor(renamed)
+      unreadRecovery.setText(JSON.stringify({
+        version: 1, notePath: renamed, source: "unread crash edits"
+      }))
+      tryCompare(unreadRecovery, "written", true, 3000, "seed inactive recovery")
+      console.log("INACTIVE_RECOVERY_PATH: " + unreadRecovery.path)
       menu(0)
       click("tabMenuDelete")
       click("confirmDeleteNote")
@@ -1402,6 +1419,8 @@ ShellRoot {
           !pad.presentationSettingsWritePending
       }, 5000, "last note is replaced with a persisted blank tab")
       compare(test.editor.text, "", "replacement is blank")
+      tryVerify(function() { return !pad.recoveryDeletePath &&
+        !pad.recoveryDeleteQueue.length }, 3000, "recovery cleanup finished")
     }
 
     function cleanupTestCase() {
